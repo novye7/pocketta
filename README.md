@@ -8,6 +8,7 @@
 </p>
 
 <p align="center">
+  <a href="https://microsoftedge.microsoft.com/addons/detail/pocketta/iafpddlhacnahmfcaapcphphpljfclmo"><img src="https://img.shields.io/badge/Microsoft%20Edge-Add--ons-0078D7" alt="Microsoft Edge Add-ons"></a>
   <a href="https://github.com/novye7/pocketta/actions/workflows/check.yml"><img src="https://github.com/novye7/pocketta/actions/workflows/check.yml/badge.svg?branch=main" alt="Extension checks"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT 许可证"></a>
 </p>
@@ -23,7 +24,7 @@
 
 ![Pocketta 导出 ReAct 流程图的两个步骤：① 鼠标移到组件上，点击右上角的悬浮按钮；② 在蓝框上方的工具条选择 PNG 或 SVG，再复制或下载。](docs/media/react-selection.png)
 
-Pocketta 是一个 Chrome 扩展。ChatGPT 的回复里除了文字，还会出现卡片、图表、表格这样的界面组件（Intelligent UI）。想把其中一块单独留下来，靠截图就得自己对齐裁边，清晰度受屏幕限制，里面的文字和颜色也没法再改。
+Pocketta 是一个浏览器扩展，适用于 Edge、Chrome 和其他 Chromium 内核的浏览器。ChatGPT 的回复里除了文字，还会出现卡片、图表、表格这样的界面组件（Intelligent UI）。想把其中一块单独留下来，靠截图就得自己对齐裁边，清晰度受屏幕限制，里面的文字和颜色也没法再改。
 
 Pocketta 让你直接选中一个组件，按它本身的边界导出：PNG 适合贴进笔记和聊天，SVG 适合放大展示，或者放进设计工具接着改。整个过程都在你的浏览器里完成。
 
@@ -39,7 +40,13 @@ Pocketta 让你直接选中一个组件，按它本身的边界导出：PNG 适�
 
 ## 安装
 
-Pocketta 目前通过「加载已解压的扩展程序」安装，适用于 Chrome 和其他 Chromium 内核的浏览器。
+### Microsoft Edge 商店（推荐）
+
+前往 [Microsoft Edge Add-ons 商店页](https://microsoftedge.microsoft.com/addons/detail/pocketta/iafpddlhacnahmfcaapcphphpljfclmo)，点击「获取」即可安装，后续更新会自动同步。
+
+### 手动加载（Chrome 及其他 Chromium 浏览器）
+
+也可以通过「加载已解压的扩展程序」安装，适用于 Chrome 和其他 Chromium 内核的浏览器：
 
 1. **下载代码。** 克隆仓库，或者在 GitHub 页面点 **Code → Download ZIP** 后解压。文件夹要放在一个不会被清理掉的位置，浏览器之后会一直从这里读取扩展。
 
