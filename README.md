@@ -3,6 +3,7 @@
 </p>
 
 <p align="center">
+  <img src="assets/icon.svg" width="32" height="32" alt="Pocketta 项目图标"><br>
   把 ChatGPT 的卡片、图表和表格装进口袋：<br>
   导出为 PNG 图片，或文字可编辑的 SVG。
 </p>

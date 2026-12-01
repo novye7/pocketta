@@ -8,10 +8,12 @@ const copy = (from, to) => cp(new URL(from, root), new URL(to, output), { recurs
 
 await rm(output, { recursive: true, force: true });
 await mkdir(new URL("assets/", output), { recursive: true });
+await copy("demo/media/", "media/");
 await Promise.all([
   copy("docs/media/pocketta-otter.webp", "assets/otter.webp"),
   copy("docs/media/cover.webp", "assets/cover.webp"),
-  copy("demo/media/", "media/"),
+  copy("assets/icon.svg", "media/favicon.svg"),
+  copy("extension/icons/32.png", "media/favicon-32.png"),
 ]);
 
 async function asset(name, extension, content) {
