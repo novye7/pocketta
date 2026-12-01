@@ -1,7 +1,8 @@
 (() => {
   "use strict";
   const VERSION = "0.1.0";
-  if (location.origin !== "https://chatgpt.com") return;
+  const demo = document.currentScript?.hasAttribute("data-pocketta-demo");
+  if (!demo && location.origin !== "https://chatgpt.com") return;
   const existing = globalThis.__chatgptUIExportHover;
   if (existing?.version === VERSION) return;
   existing?.dispose?.();
@@ -56,6 +57,7 @@
 
   // After the extension is reloaded this copy can no longer reach it.
   const alive = () => {
+    if (demo) return true;
     try { return Boolean(chrome.runtime?.id); } catch { return false; }
   };
   const pickerActive = () => Boolean(globalThis.__chatgptUIExportPicker?.active);

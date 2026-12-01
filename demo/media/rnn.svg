@@ -1,0 +1,21 @@
+<svg font-family="-apple-system-body, ui-sans-serif, -apple-system, system-ui, &quot;Segoe UI&quot;, Helvetica, &quot;Apple Color Emoji&quot;, Arial, sans-serif, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;" font-weight="400" fill="currentColor" width="100%" viewBox="0 0 340 98" color="rgb(13, 13, 13)" xmlns="http://www.w3.org/2000/svg">
+<rect x="12" y="9" width="61" height="34" rx="7" fill="#8a96a8" fill-opacity=".15" stroke="#8a96a8"/>
+<text x="42" y="30" text-anchor="middle" font-size="13" fill="currentColor">我</text>
+<path d="M 42 44 V 66" stroke="#8a96a8"/>
+<circle cx="42" cy="75" r="10" fill="#8a96a8" fill-opacity=".35" stroke="#8a96a8"/>
+<path d="M 54 75 H 113 l -5 -4 m 5 4 l -5 4" stroke="#8a96a8" fill="none"/>
+<rect x="97" y="9" width="61" height="34" rx="7" fill="#8a96a8" fill-opacity=".15" stroke="#8a96a8"/>
+<text x="127" y="30" text-anchor="middle" font-size="13" fill="currentColor">喜欢</text>
+<path d="M 127 44 V 66" stroke="#8a96a8"/>
+<circle cx="127" cy="75" r="10" fill="#8a96a8" fill-opacity=".35" stroke="#8a96a8"/>
+<path d="M 139 75 H 198 l -5 -4 m 5 4 l -5 4" stroke="#8a96a8" fill="none"/>
+<rect x="182" y="9" width="61" height="34" rx="7" fill="#8a96a8" fill-opacity=".15" stroke="#8a96a8"/>
+<text x="212" y="30" text-anchor="middle" font-size="13" fill="currentColor">人工</text>
+<path d="M 212 44 V 66" stroke="#8a96a8"/>
+<circle cx="212" cy="75" r="10" fill="#8a96a8" fill-opacity=".35" stroke="#8a96a8"/>
+<path d="M 224 75 H 283 l -5 -4 m 5 4 l -5 4" stroke="#8a96a8" fill="none"/>
+<rect x="267" y="9" width="61" height="34" rx="7" fill="#8a96a8" fill-opacity=".15" stroke="#8a96a8"/>
+<text x="297" y="30" text-anchor="middle" font-size="13" fill="currentColor">智能</text>
+<path d="M 297 44 V 66" stroke="#8a96a8"/>
+<circle cx="297" cy="75" r="10" fill="#8a96a8" fill-opacity=".35" stroke="#8a96a8"/>
+</svg>

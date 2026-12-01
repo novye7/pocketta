@@ -15,6 +15,7 @@ jobs:
         with:
           node-version: '24'
       - run: npm run check
+      - run: npm run build:demo
       - run: npm install --global agent-browser@0.38.2
       - run: agent-browser install
       - run: npm run test:browser

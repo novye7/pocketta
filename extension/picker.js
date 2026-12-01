@@ -1,7 +1,8 @@
 (() => {
   "use strict";
   const VERSION = "0.1.0";
-  if (location.origin !== "https://chatgpt.com") return;
+  const demo = document.currentScript?.hasAttribute("data-pocketta-demo");
+  if (!demo && location.origin !== "https://chatgpt.com") return;
   // Set by the hover button: the component to start with.
   const pending = globalThis.__chatgptUIExportTarget;
   delete globalThis.__chatgptUIExportTarget;
@@ -1117,5 +1118,5 @@
     close: () => session?.close(),
     toggle: () => { if (session) session.close(); else open(); }
   });
-  open(pending);
+  if (!demo) open(pending);
 })();

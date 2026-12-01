@@ -1,0 +1,114 @@
+<p><strong>《Attention Is All You Need》（注意力就是你所需要的一切）</strong> 是 Google 研究团队于 2017 年发表的一篇具有里程碑意义的人工智能论文。</p>
+
+<p>它首次提出了 <strong>Transformer 架构</strong>，奠定了后来 GPT、BERT、Claude、Gemini、DeepSeek 等大语言模型的技术基础。</p>
+
+<h2>1. 这篇论文解决了什么问题？</h2>
+
+<p>在 Transformer 出现之前，自然语言处理主要依赖 RNN、LSTM 等神经网络。这些模型通常需要按照顺序处理文本，难以充分并行计算，也不容易捕获长距离的语义关系。</p>
+
+<p>Transformer 则采用了不同的思路：通过注意力机制（Attention），直接建立不同 Token 之间的关系。</p>
+
+<div data-demo-target data-d-component="box" style="display: flex; flex-direction: column; gap: 12px; padding: 12px; border-radius: 12px; border: 1px solid rgba(13, 13, 13, 0.1)">
+  <p style="font-size: 14px; font-weight: 500; line-height: 20px">传统 RNN：逐步传递信息</p>
+  <img data-d-component="svg" src="./media/rnn.svg" alt="传统 RNN 按顺序传递信息">
+  <hr>
+  <p style="font-size: 14px; font-weight: 500; line-height: 20px">Transformer：通过注意力建立 Token 间的联系</p>
+  <img data-d-component="svg" src="./media/self-attention.svg" alt="Transformer 中各个 Token 的注意力连接">
+  <small class="note" style="color: rgb(93, 93, 93); font-size: 14px; line-height: 18.2px">示意双向自注意力；GPT 等自回归模型会通过掩码限制对未来 Token 的关注。</small>
+</div>
+
+<h2>2. Attention 到底是什么？</h2>
+
+<p>举个例子：</p>
+
+<p>“小明把苹果放进冰箱，因为它需要冷藏。”</p>
+
+<p>当模型处理“它”这个词时，注意力机制可以帮助模型更多地关注“苹果”，从而理解上下文中的指代关系。</p>
+
+<p>注意力机制的核心计算公式为：</p>
+
+<div class="equation"><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mi mathvariant="normal">Attention</mi><mo>⁡</mo><mo stretchy="false">(</mo><mi>Q</mi><mo separator="true">,</mo><mi>K</mi><mo separator="true">,</mo><mi>V</mi><mo stretchy="false">)</mo><mo>=</mo><mi mathvariant="normal">softmax</mi><mo>⁡</mo><mrow><mo fence="true">(</mo><mfrac><mrow><mi>Q</mi><msup><mi>K</mi><mi>T</mi></msup></mrow><msqrt><msub><mi>d</mi><mi>k</mi></msub></msqrt></mfrac><mo fence="true">)</mo></mrow><mi>V</mi></mrow><annotation encoding="application/x-tex">\operatorname{Attention}(Q,K,V)=
+\operatorname{softmax}\left(\frac{QK^T}{\sqrt{d_k}}\right)V</annotation></semantics></math></div>
+
+<p>其中：</p>
+
+<ul>
+  <li><p><strong>Query（Q）</strong>：我想寻找什么信息？</p></li>
+  <li><p><strong>Key（K）</strong>：我能够匹配什么信息？</p></li>
+  <li><p><strong>Value（V）</strong>：我实际能够提供什么信息？</p></li>
+</ul>
+
+<p>通过计算相关性并进行加权求和，每个 Token 都能获得融合了上下文信息的新表示。</p>
+
+<h2>3. Transformer 的核心创新</h2>
+
+<div class="table-scroll" data-d-component="table">
+  <table>
+  <thead>
+    <tr><th>技术</th><th>作用</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Self-Attention</td><td>建立序列内部的语义联系</td></tr>
+    <tr><td>Multi-Head Attention</td><td>从多个角度理解语义关系</td></tr>
+    <tr><td>Positional Encoding</td><td>为模型提供位置信息</td></tr>
+    <tr><td>Feed Forward Network</td><td>对特征进行非线性变换</td></tr>
+    <tr><td>Residual Connection</td><td>改善深层网络的训练</td></tr>
+    <tr><td>Layer Normalization</td><td>提高训练稳定性</td></tr>
+  </tbody>
+  </table>
+</div>
+
+<h2>4. 为什么这篇论文如此重要？</h2>
+
+<div data-d-component="box" style="display: flex; flex-direction: column; gap: 4px">
+  <div data-d-component="row" style="display: flex; align-items: center">
+    <div data-d-component="box" style="display: flex; flex-direction: column; flex: 0 0 auto; padding: 12px; border-radius: 10px; background-color: rgb(238, 238, 238); width: 100%">
+      <small class="note" style="color: rgb(93, 93, 93); font-size: 14px; line-height: 18.2px">2017</small>
+      <p><strong>Transformer</strong></p>
+      <p style="font-size: 14px; line-height: 20px">全新的基础模型架构</p>
+    </div>
+  </div>
+  <div data-d-component="box" style="display: flex; flex-direction: column; align-items: center">
+    <svg aria-hidden="true" width="1em" height="1em" viewBox="0 0 24 24" fill="none"><g><path d="M11.9999 5C12.5522 5.00003 12.9999 5.44774 12.9999 6V15.5859L16.2929 12.293C16.6834 11.9025 17.3164 11.9025 17.707 12.293C18.0974 12.6835 18.0974 13.3165 17.707 13.707L12.8837 18.5303C12.8514 18.5626 12.817 18.5921 12.7822 18.6201C12.599 18.8509 12.3174 19 11.9999 19C11.6822 19 11.3999 18.8511 11.2167 18.6201C11.1821 18.5922 11.1483 18.5625 11.1161 18.5303L6.29289 13.707C5.90237 13.3165 5.90237 12.6835 6.29289 12.293C6.68342 11.9025 7.31644 11.9025 7.70696 12.293L10.9999 15.5859V6C10.9999 5.44771 11.4476 5 11.9999 5Z" fill="currentColor"></path></g></svg>
+  </div>
+  <div data-d-component="grid" style="display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr))">
+    <div data-d-component="grid-item" style="display: grid">
+      <div data-d-component="box" style="display: flex; flex-direction: column; padding: 12px; border-radius: 10px; border: 1px solid rgba(13, 13, 13, 0.1)">
+        <p><strong>BERT</strong></p>
+        <small class="note" style="margin: 4px 0px 0px; color: rgb(93, 93, 93); font-size: 14px; line-height: 18.2px">Encoder-only</small>
+        <p style="font-size: 14px; line-height: 20px">文本理解</p>
+      </div>
+    </div>
+    <div data-d-component="grid-item" style="display: grid">
+      <div data-d-component="box" style="display: flex; flex-direction: column; padding: 12px; border-radius: 10px; border: 1px solid rgba(13, 13, 13, 0.1)">
+        <p><strong>GPT</strong></p>
+        <small class="note" style="margin: 4px 0px 0px; color: rgb(93, 93, 93); font-size: 14px; line-height: 18.2px">Decoder-only</small>
+        <p style="font-size: 14px; line-height: 20px">文本生成</p>
+      </div>
+    </div>
+  </div>
+  <div data-d-component="box" style="display: flex; flex-direction: column; align-items: center">
+    <svg aria-hidden="true" width="1em" height="1em" viewBox="0 0 24 24" fill="none"><g><path d="M11.9999 5C12.5522 5.00003 12.9999 5.44774 12.9999 6V15.5859L16.2929 12.293C16.6834 11.9025 17.3164 11.9025 17.707 12.293C18.0974 12.6835 18.0974 13.3165 17.707 13.707L12.8837 18.5303C12.8514 18.5626 12.817 18.5921 12.7822 18.6201C12.599 18.8509 12.3174 19 11.9999 19C11.6822 19 11.3999 18.8511 11.2167 18.6201C11.1821 18.5922 11.1483 18.5625 11.1161 18.5303L6.29289 13.707C5.90237 13.3165 5.90237 12.6835 6.29289 12.293C6.68342 11.9025 7.31644 11.9025 7.70696 12.293L10.9999 15.5859V6C10.9999 5.44771 11.4476 5 11.9999 5Z" fill="currentColor"></path></g></svg>
+  </div>
+  <div data-d-component="box" style="display: flex; flex-direction: column; align-items: center; padding: 12px; border-radius: 10px; border: 1px solid rgba(13, 13, 13, 0.1)">
+    <p><strong>现代大语言模型</strong></p>
+    <p style="color: rgb(93, 93, 93); font-size: 14px; line-height: 20px">ChatGPT · Claude · Gemini · DeepSeek</p>
+  </div>
+</div>
+
+<p>这篇论文最初研究的其实是<strong>机器翻译</strong>，但它提出的架构具有优秀的并行计算能力和扩展性，使得后来利用海量数据和算力训练大语言模型成为可能。 <a class="citation" href="https://chatgpt.com/share/6b0e8575-5464-83ea-b11a-d5954502db90" title="在原对话中查看引用" target="_blank" rel="noreferrer">Google Research+1</a></p>
+
+<p>可以说，它是现代生成式 AI 革命最重要的起点之一。</p>
+
+<h2>论文原文</h2>
+
+<div data-d-component="row" style="display: flex; align-items: center">
+  <div data-d-component="box" style="display: flex; flex-direction: column; flex: 0 0 auto; align-items: center; justify-content: center; border-radius: 8px; background-color: rgb(238, 238, 238); height: 56px; width: 56px">
+    <svg aria-hidden="true" width="1em" height="1em" viewBox="0 0 24 24" fill="currentColor"><g><path d="M3.5 15.7002V8.29981C3.5 7.47632 3.49898 6.79843 3.54395 6.24805C3.58988 5.686 3.68827 5.16891 3.93555 4.6836L4.08985 4.40821C4.47414 3.7817 5.02513 3.2711 5.6836 2.93555L5.86719 2.84962C6.29892 2.66443 6.7562 2.58414 7.24805 2.54395C7.79843 2.49898 8.47632 2.50001 9.29981 2.50001H13.5117C14.1979 2.50001 14.7043 2.49341 15.1914 2.61036L15.4941 2.6963C15.7926 2.79335 16.0794 2.92547 16.3477 3.08985L16.5049 3.19239C16.8652 3.44372 17.1889 3.7748 17.6133 4.19923L18.8008 5.38673L19.1426 5.7295C19.4613 6.05339 19.7139 6.3322 19.9102 6.65235L20.0645 6.92676C20.207 7.20655 20.3162 7.50257 20.3897 7.8086L20.4277 7.99317C20.5048 8.42563 20.5 8.88807 20.5 9.48829V15.7002C20.5 16.5237 20.501 17.2016 20.4561 17.752C20.4159 18.2438 20.3356 18.7011 20.1504 19.1328L20.0645 19.3164C19.7289 19.9749 19.2183 20.5259 18.5918 20.9102L18.3164 21.0645C17.8311 21.3117 17.314 21.4101 16.752 21.4561C16.2016 21.501 15.5237 21.5 14.7002 21.5H9.29981C8.47632 21.5 7.79843 21.501 7.24805 21.4561C6.7562 21.4159 6.29892 21.3356 5.86719 21.1504L5.6836 21.0645C5.02513 20.7289 4.47414 20.2183 4.08985 19.5918L3.93555 19.3164C3.68827 18.8311 3.58988 18.314 3.54395 17.752C3.49898 17.2016 3.5 16.5237 3.5 15.7002ZM13 13C13.5523 13 14 13.4477 14 14C14 14.5523 13.5523 15 13 15H9C8.44772 15 8 14.5523 8 14C8 13.4477 8.44772 13 9 13H13ZM15 9.00001C15.5523 9.00001 16 9.44772 16 10C16 10.5523 15.5523 11 15 11H9C8.44772 11 8 10.5523 8 10C8 9.44772 8.44772 9.00001 9 9.00001H15ZM5.5 15.7002C5.5 16.5566 5.50035 17.1388 5.53711 17.5889C5.57293 18.0273 5.63809 18.2518 5.71778 18.4082L5.79492 18.5459C5.98707 18.8592 6.26256 19.1145 6.5918 19.2822L6.72461 19.3389C6.87418 19.3924 7.08253 19.4361 7.41113 19.4629C7.86117 19.4997 8.44342 19.5 9.29981 19.5H14.7002C15.5566 19.5 16.1388 19.4997 16.5889 19.4629C17.0273 19.4271 17.2518 19.3619 17.4082 19.2822L17.5459 19.2051C17.8592 19.0129 18.1145 18.7374 18.2822 18.4082L18.3389 18.2754C18.3924 18.1258 18.436 17.9175 18.4629 17.5889C18.4997 17.1388 18.5 16.5566 18.5 15.7002V9.48829C18.5 8.9025 18.496 8.62789 18.4736 8.44141L18.4443 8.2754C18.4076 8.12258 18.3534 7.9747 18.2822 7.83497L18.2051 7.69727C18.1231 7.56363 18.0144 7.43719 17.7324 7.14942L17.3867 6.80079L16.1992 5.61329C15.7849 5.19901 15.5881 5.00666 15.4404 4.89063L15.3027 4.79493C15.1686 4.71275 15.0252 4.64619 14.876 4.59766L14.7246 4.55567C14.5212 4.50684 14.2931 4.50001 13.5117 4.50001H9.29981C8.44342 4.50001 7.86117 4.50036 7.41113 4.53712C7.08253 4.56396 6.87418 4.60763 6.72461 4.66114L6.5918 4.71778C6.26256 4.88555 5.98707 5.14086 5.79492 5.45411L5.71778 5.5918C5.63809 5.7482 5.57293 5.97272 5.53711 6.41114C5.50035 6.86118 5.5 7.44342 5.5 8.29981V15.7002Z" fill="currentColor"></path></g></svg>
+  </div>
+  <div data-d-component="box" style="display: flex; flex-direction: column; flex: 1 1 0%; gap: 4px; margin: 0px 0px 0px 8px">
+    <p><strong>Attention Is All You Need</strong></p>
+    <small class="note" style="color: rgb(93, 93, 93); font-size: 14px; line-height: 18.2px">Vaswani et al. · NeurIPS 2017</small>
+    <p><a href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noreferrer">阅读原文 <svg aria-hidden="true" width="1em" height="1em" viewBox="0 0 24 24" fill="currentColor"><g><path fill-rule="evenodd" d="M16.243 6.757a1 1 0 0 1 1 1v7.072a1 1 0 0 1-2 0v-4.657L8.464 16.95a1 1 0 0 1-1.414-1.414l6.778-6.779H9.172a1 1 0 0 1 0-2h7.07Z"></path></g></svg></a> · <a href="https://arxiv.org/pdf/1706.03762" target="_blank" rel="noreferrer">PDF 版本 <svg aria-hidden="true" width="1em" height="1em" viewBox="0 0 24 24" fill="currentColor"><g><path fill-rule="evenodd" d="M16.243 6.757a1 1 0 0 1 1 1v7.072a1 1 0 0 1-2 0v-4.657L8.464 16.95a1 1 0 0 1-1.414-1.414l6.778-6.779H9.172a1 1 0 0 1 0-2h7.07Z"></path></g></svg></a></p>
+  </div>
+</div>

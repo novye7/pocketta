@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/media/pocketta-otter.webp" width="240" alt="Pocketta">
+  <a href="https://pocketta.iiiwonder.me"><img src="docs/media/cover.webp" width="100%" alt="Pocketta，水獭抱着一张卡片。点击试用在线演示"></a>
 </p>
 
 <p align="center">
@@ -14,6 +14,7 @@
 </p>
 
 <p align="center">
+  <a href="https://pocketta.iiiwonder.me"><strong>在线试用 ↗</strong></a> ·
   <a href="#安装">安装</a> ·
   <a href="#使用">使用</a> ·
   <a href="#png-还是-svg">PNG 还是 SVG</a> ·
@@ -37,6 +38,19 @@ Pocketta 让你直接选中一个组件，按它本身的边界导出：PNG 适�
 - **复制或下载。** PNG 复制后能直接粘贴到笔记和聊天里，SVG 复制的是源码。下载的文件以组件的第一行文字命名。
 - **不离开键盘。** 换组件、调范围、切格式、复制和下载都有快捷键。
 - **只在本地运行。** 不上传内容，没有遥测，也没有第三方依赖。
+
+## 在线试用
+
+打开[互动演示](https://pocketta.iiiwonder.me)，点击「试试导出」，就可以把图表复制或下载到自己的设备。页面收录了[一段公开的 ChatGPT 对话](https://chatgpt.com/share/6b0e8575-5464-83ea-b11a-d5954502db90)中的两轮问答，使用与扩展相同的选框和导出代码。手机上可以直接轻触组件。
+
+本地预览只需要 Node.js 和一个静态文件服务器。在仓库根目录运行：
+
+```sh
+npm run build:demo
+python3 -m http.server 8000 --bind 127.0.0.1 --directory dist/demo
+```
+
+打开 `http://localhost:8000` 即可试用。发布时将 `dist/demo/` 放在 HTTPS 静态站点上，浏览器即可使用剪贴板。
 
 ## 安装
 

@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
-for (const directory of ["extension", "scripts", "tests"]) {
+for (const directory of ["extension", "scripts", "tests", "demo"]) {
   const base = new URL(`../${directory}/`, import.meta.url);
   for (const name of await readdir(base)) {
     if (/\.m?js$/.test(name)) {

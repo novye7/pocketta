@@ -4,6 +4,7 @@
   "private": true,
   "description": "Export selected ChatGPT intelligent UI components to SVG or PNG.",
   "scripts": {
+    "build:demo": "node scripts/build-demo.mjs",
     "check": "node scripts/check.mjs",
     "test:browser": "node scripts/test-browser.mjs",
     "icons": "node scripts/generate-icons.mjs"
