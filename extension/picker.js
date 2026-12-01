@@ -20,7 +20,6 @@
   const Components = globalThis.__chatgptUIExportComponents;
   const Color = globalThis.__chatgptUIExportColor;
   const SETTINGS_KEY = "chatgpt-ui-export.settings";
-  const FOLD_ROOM = 120;     // room a folded row needs to open on the side away from the component
   const GAP = 3;             // space between a component and the ring around it
   const MARGIN = 12;         // the bar keeps this distance from the window edges
   const TOP_SAFE = 60;       // clears ChatGPT's header
@@ -85,6 +84,10 @@
         color:var(--fg); font:500 13px/1.2 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif; -webkit-font-smoothing:antialiased;
         user-select:none; -webkit-user-select:none; opacity:0; translate:0 6px; transition:opacity .2s ease,translate .28s cubic-bezier(.2,.9,.3,1); }
       .bar[data-on] { opacity:1; translate:0 0; }
+      .bar { background-image:linear-gradient(160deg,#ffffff1c,transparent 55%); box-shadow:inset 0 1px 1px #ffffff55,var(--shadow); }
+      @media (prefers-reduced-transparency:reduce) {
+        .bar { background:var(--thumb); -webkit-backdrop-filter:none; backdrop-filter:none; }
+      }
       .bar[data-grow="up"] { flex-direction:column-reverse; }
       .bar[data-shake] { animation:shake .32s ease-out; }
       .row { display:flex; flex-wrap:wrap; align-items:center; gap:4px; min-height:36px; }
@@ -147,7 +150,7 @@
       #notice-text { flex:1; min-width:0; overflow-wrap:anywhere; }
       .feedback-action { height:26px; min-width:0; padding:0 5px; gap:4px; border-radius:6px; color:var(--fg); font-weight:600; }
       .feedback-action::after { content:""; width:5px; height:5px; border-top:1.5px solid currentColor; border-right:1.5px solid currentColor; transform:rotate(45deg); }
-      .hints { display:grid; grid-template-columns:repeat(auto-fit,minmax(108px,1fr)); gap:6px 14px; }
+      .hints { display:grid; grid-template-columns:repeat(auto-fit,minmax(102px,1fr)); gap:6px 10px; }
       .hints span { display:flex; justify-content:space-between; align-items:center; gap:4px; white-space:nowrap; }
       .hints .keys { font-style:normal; display:inline-flex; gap:2px; }
       kbd { display:inline-grid; place-items:center; min-width:18px; height:19px; padding:0 4px; border:1px solid var(--line); border-radius:5px; background:var(--thumb); color:var(--muted); font-family:inherit; font-size:11px; line-height:1; }
@@ -223,6 +226,7 @@
     const frame = $("frame");
     const ring = $("ring");
     const bar = $("bar");
+    const folds = [...bar.querySelectorAll(".fold")];
     const previousFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     let closed = false;
     let selected = null;      // the component that will be exported
@@ -236,7 +240,6 @@
     let glide = null;         // the frame's remaining offset while it travels to a new component
     let side = "above";       // where the bar sits relative to the frame
     let rowHeight = 50;
-    let rowTop = 0;           // where the main row was last placed
     let busy = false;
     let work = null;
     let seeking = null;       // { scroller, origin } while searching through turns that are not loaded
@@ -416,17 +419,7 @@
       const open = !$("drawer").hasAttribute("data-open");
       $("drawer").toggleAttribute("data-open", open);
       $("more").setAttribute("aria-expanded", String(open));
-      aim();
       sync();
-    }
-
-    // Folded rows open away from the component, so they do not cover it,
-    // unless that side is cramped and the other has more room.
-    function aim() {
-      const above = rowTop - 8;
-      const below = innerHeight - rowTop - rowHeight - 8;
-      const up = side === "above" ? above >= FOLD_ROOM || above >= below : below < FOLD_ROOM && above > below;
-      if (bar.dataset.grow !== (up ? "up" : "down")) bar.dataset.grow = up ? "up" : "down";
     }
 
     function sync() {
@@ -884,7 +877,9 @@
       // The main row is what gets placed; folded rows extend away from it, so
       // opening the options never moves the button that was just pressed.
       const barWidth = bar.offsetWidth;
-      const barHeight = bar.offsetHeight;
+      // Measure the contents at their final height, even on the first animation frame.
+      const foldHeight = folds.reduce((sum, fold) => fold.hasAttribute("data-open")
+        ? sum + fold.firstElementChild.firstElementChild.offsetHeight + 4 : sum, 0);
       rowHeight = bar.querySelector(".row").offsetHeight + 14;
       const composerTop = composer(now)?.getBoundingClientRect().top;
       const floor = (composerTop > height / 2 ? Math.min(height - MARGIN, composerTop - 8) : height - MARGIN) - rowHeight;
@@ -893,16 +888,24 @@
       if (box) {
         // Sits on the corner where the hover button was, so the pointer is already there.
         x = Math.min(box.x + box.w, width - MARGIN) - barWidth;
-        const fits = { above: box.y - 10 - rowHeight >= TOP_SAFE, below: box.y + box.h + 10 <= floor };
-        if (!fits[side]) side = side === "above" && fits.below ? "below" : "above";
+        const above = box.y - 10 - rowHeight;
+        const below = box.y + box.h + 10;
+        const fitsAbove = above >= Math.max(TOP_SAFE, MARGIN + foldHeight);
+        const fitsBelow = below + foldHeight <= floor;
+        if (fitsAbove && !fitsBelow) side = "above";
+        if (fitsBelow && !fitsAbove) side = "below";
+        if (!fitsAbove && !fitsBelow) side = above - MARGIN >= floor - below ? "above" : "below";
         rowY = side === "above" ? box.y - 10 - rowHeight : box.y + box.h + 10;
       } else {
         const rect = column(now)?.getBoundingClientRect();
         x = (rect?.width ? rect.left + rect.width / 2 : width / 2) - barWidth / 2;
       }
-      rowY = Math.min(Math.max(rowY, TOP_SAFE), Math.max(TOP_SAFE, floor));
-      rowTop = rowY;
-      if (barHeight <= rowHeight + 1) aim();
+      const up = !box || side === "above";
+      const minRow = up ? Math.max(TOP_SAFE, MARGIN + foldHeight) : TOP_SAFE;
+      const maxRow = up ? floor : floor - foldHeight;
+      rowY = Math.min(Math.max(rowY, minRow), Math.max(minRow, maxRow));
+      const direction = up ? "up" : "down";
+      if (bar.dataset.grow !== direction) bar.dataset.grow = direction;
       x = Math.min(Math.max(x, MARGIN), Math.max(MARGIN, width - barWidth - MARGIN));
       // Growing upward is anchored on the bottom edge. Compensating the top from
       // the animated height makes the buttons jump; a fixed bottom cannot.

@@ -63,6 +63,23 @@
     assert(ui().querySelector(".dimensions").textContent.endsWith("px"), "Open SVG dimensions follow a resized selection and include pixel units");
     const rowTop = id => ui().getElementById(id).getBoundingClientRect().top;
     assert(rowTop("prev") < rowTop("copy") && Math.abs(rowTop("copy") - rowTop("close")) < 1, "Narrow layout keeps copy, download and close on the second row");
+    ui().getElementById("more").click();
+    const hints = ui().getElementById("hints");
+    if (!hints.hasAttribute("data-open")) {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "?", bubbles: true }));
+    }
+    await wait(() => hints.hasAttribute("data-open") && hints.getBoundingClientRect().height > 0);
+    const bar = ui().getElementById("bar");
+    const row = bar.querySelector(".row");
+    // Less than 120px above the main row, but enough for the actual shortcuts.
+    source.style.top = (row.offsetHeight + 14 + 10 + 112) + "px";
+    source.style.height = "570px";
+    await wait(() => bar.dataset.grow === "up" && bar.getBoundingClientRect().bottom < source.getBoundingClientRect().top);
+    assert(hints.getBoundingClientRect().bottom <= row.getBoundingClientRect().top + 1 && bar.getBoundingClientRect().top >= 0, "Shortcuts open above the row and clear the selected chart");
+    source.style.top = "10px";
+    source.style.height = "140px";
+    await wait(() => bar.dataset.grow === "down" && bar.getBoundingClientRect().top > source.getBoundingClientRect().bottom);
+    assert(hints.getBoundingClientRect().top >= row.getBoundingClientRect().bottom - 1 && bar.getBoundingClientRect().bottom <= innerHeight, "Near the top of the viewport, shortcuts open below the selection");
     return checks;
   } finally {
     picker.close();

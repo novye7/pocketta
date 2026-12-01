@@ -6,8 +6,15 @@
   const next = document.getElementById("next");
   const tryButton = document.getElementById("try-export");
   const chat = () => frame.contentWindow.pockettaConversation;
-  let full = false;
-  let opener;
+  const green = document.getElementById("green");
+  const sidebar = document.getElementById("sidebar-control");
+  const title = document.getElementById("headline");
+  const compact = document.getElementById("compact-title");
+  const copy = document.querySelector(".intro-copy");
+  const viewport = panel.querySelector(".viewport");
+  const intro = document.querySelector(".intro");
+  let animations = [];
+  let expanded = false;
   let savedPageY = 0;
 
   function turnControls(index) {
@@ -16,7 +23,7 @@
   }
   function ready() {
     if (!chat()) return;
-    chat().setView(full);
+    chat().setView(expanded);
     if (location.hash === "#chatgpt") chat().showTurn(1);
     turnControls(chat().currentTurn());
     tryButton.disabled = false;
@@ -38,63 +45,61 @@
     chat()?.tryExport();
   });
 
-  function layout(on) {
-    const mark = chat()?.bookmark();
-    const before = panel.getBoundingClientRect();
-    full = on;
-    panel.classList.toggle("is-full", on);
-    document.body.classList.toggle("expanded", on);
-    document.querySelector(".masthead").inert = on;
-    document.querySelector(".intro").inert = on;
-    const label = on ? "退出全屏" : "展开全屏";
-    expand.title = label;
-    expand.setAttribute("aria-label", label);
-    expand.setAttribute("aria-pressed", String(on));
-    expand.querySelector("span").textContent = on ? label : "全屏";
-    chat()?.setView(on);
-    frame.getBoundingClientRect();
-    chat()?.restore(mark);
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const after = panel.getBoundingClientRect();
-      const offset = `translate(${before.left - after.left}px,${before.top - after.top}px)`;
-      const scale = `scale(${before.width / after.width},${before.height / after.height})`;
-      // Keep the window controls under the pointer while the conversation expands.
-      const viewport = panel.querySelector(".viewport");
-      viewport.animate(on ? [
-        { transformOrigin: "top left", transform: offset + " " + scale },
-        { transformOrigin: "top left", transform: "none" },
-      ] : [{ opacity: .92 }, { opacity: 1 }], {
-        duration: 190, easing: "cubic-bezier(.2,.7,.3,1)",
-      });
-    }
-    if (on) expand.focus({ preventScroll: true });
-    else {
-      window.scrollTo({ top: savedPageY, behavior: "instant" });
-      opener?.focus({ preventScroll: true });
-    }
-  }
-  function enter(button) {
-    if (full) return;
-    opener = button;
-    savedPageY = window.scrollY;
-    layout(true);
-    // The viewport layout also works without native element fullscreen (e.g. iPhone).
-    panel.requestFullscreen?.().catch(() => {});
-  }
-  function leave() {
-    if (!full) return;
-    if (document.fullscreenElement === panel) document.exitFullscreen().catch(() => layout(false));
-    else layout(false);
-  }
-  document.addEventListener("fullscreenchange", () => {
-    if (!document.fullscreenElement && full) layout(false);
+  sidebar.addEventListener("click", () => chat()?.toggleSide());
+  frame.addEventListener("pocketta-sidebar", ({ detail: open }) => {
+    sidebar.setAttribute("aria-expanded", String(open));
+    sidebar.title = open ? "收起侧边栏" : "展开侧边栏";
+    sidebar.setAttribute("aria-label", sidebar.title);
   });
-  expand.addEventListener("click", () => full ? leave() : enter(expand));
-  const green = document.getElementById("green");
-  green.addEventListener("click", () => enter(green));
-  frame.addEventListener("pocketta-exit", leave);
+  function cancelMotion() {
+    for (const animation of animations) animation.cancel();
+    animations = [];
+  }
+  window.addEventListener("resize", cancelMotion);
+
+  function setExpanded(on) {
+    if (expanded === on) return;
+    const from = panel.getBoundingClientRect();
+    const titleFrom = title.getBoundingClientRect();
+    const mark = chat()?.bookmark();
+    cancelMotion();
+    if (on) savedPageY = window.scrollY;
+    expanded = on;
+    document.body.classList.toggle("expanded", on);
+    if (on) compact.append(title);
+    else copy.prepend(title);
+    intro.hidden = on;
+    for (const button of [green, expand]) {
+      button.title = on ? "还原窗口" : "放大窗口";
+      button.setAttribute("aria-label", button.title);
+      button.setAttribute("aria-pressed", String(on));
+    }
+    chat()?.setView(on);
+    window.scrollTo({ top: on ? 0 : savedPageY, behavior: "instant" });
+    const to = panel.getBoundingClientRect();
+    const content = viewport.getBoundingClientRect();
+    chat()?.restore(mark);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    // Resize the shell around a single, already-laid-out conversation. The iframe
+    // stays mounted and the controls never depend on an animation finishing.
+    const timing = { duration: 280, easing: "cubic-bezier(.22,.72,.18,1)" };
+    const geometry = rect => ({ width: rect.width + "px", height: rect.height + "px" });
+    const titleTo = title.getBoundingClientRect();
+    const travel = `translate(${titleFrom.x - titleTo.x}px,${titleFrom.y - titleTo.y}px) scale(${titleFrom.height / titleTo.height})`;
+    animations = [
+      viewport.animate([geometry(content), geometry(content)], timing),
+      panel.animate([
+        { ...geometry(from), left: from.x - to.x + "px", top: from.y - to.y + "px" },
+        { ...geometry(to), left: "0px", top: "0px" },
+      ], timing),
+      title.animate([{ transform: travel }, { transform: "none" }], timing),
+    ];
+  }
+  for (const button of [expand, green]) button.addEventListener("click", () => setExpanded(!expanded));
+  frame.addEventListener("pocketta-exit", () => setExpanded(false));
   document.addEventListener("keydown", event => {
-    if (event.key === "Escape") leave();
+    if (event.key === "Escape") setExpanded(false);
     if (event.altKey && event.shiftKey && event.code === "KeyE" && chat()) {
       event.preventDefault();
       frame.focus();

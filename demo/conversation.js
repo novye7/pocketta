@@ -15,20 +15,21 @@
   function updateSide() {
     const open = manualSide ?? (expanded && !narrow.matches);
     root.dataset.side = open ? "wide" : "rail";
+    notify("pocketta-sidebar", open);
     for (const button of document.querySelectorAll(".sidebar-toggle")) button.setAttribute("aria-expanded", String(open));
     document.querySelector(".scrim").hidden = !(narrow.matches && open);
   }
   function setView(full) {
     if (expanded !== full) manualSide = null;
     expanded = full;
+    root.dataset.view = full ? "reading" : "preview";
     updateSide();
   }
-  for (const button of document.querySelectorAll(".sidebar-toggle, .scrim")) {
-    button.addEventListener("click", () => {
-      manualSide = root.dataset.side !== "wide";
-      updateSide();
-    });
+  function toggleSide() {
+    manualSide = root.dataset.side !== "wide";
+    updateSide();
   }
+  for (const button of document.querySelectorAll(".sidebar-toggle, .scrim")) button.addEventListener("click", toggleSide);
   narrow.addEventListener("change", () => { manualSide = null; updateSide(); });
 
   function currentTurn() {
@@ -107,7 +108,7 @@
       setTimeout(() => { status.textContent = ""; }, 2200);
     });
   }
-  window.pockettaConversation = { bookmark, restore, setView, showTurn, tryExport, currentTurn };
+  window.pockettaConversation = { bookmark, restore, setView, toggleSide, showTurn, tryExport, currentTurn };
   updateSide();
   showTurn(location.hash === "#chatgpt" ? 1 : 0);
   notify("pocketta-ready");

@@ -24,10 +24,11 @@ async function asset(name, extension, content) {
 
 const modules = ["components", "color", "capture", "outline", "vector-source", "native-svg", "raster", "exporter", "picker", "hover"];
 const engine = (await Promise.all(modules.map(name => read(`extension/${name}.js`)))).join("\n");
+const glass = await read("demo/glass.js");
 for (const [template, entry] of [["index", "site"], ["conversation", "conversation"]]) {
   const source = await read(`demo/${entry}.js`);
   const [script, css] = await Promise.all([
-    asset(entry, "js", template === "conversation" ? engine + "\n" + source : source),
+    asset(entry, "js", (template === "conversation" ? engine : glass) + "\n" + source),
     asset(entry, "css", await read(`demo/${entry}.css`)),
   ]);
   let page = (await read(`demo/${template}.html`))

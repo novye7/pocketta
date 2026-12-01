@@ -20,6 +20,7 @@
         <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
       </a>
     </div>
+    <div id="compact-title"></div>
     <a class="install" href="https://microsoftedge.microsoft.com/addons/detail/pocketta/iafpddlhacnahmfcaapcphphpljfclmo" target="_blank" rel="noreferrer">安装扩展 <span aria-hidden="true">↗</span></a>
   </header>
   <main class="desk">
@@ -31,25 +32,28 @@
         <button class="try" type="button" id="try-export" disabled><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3m8 0h3a1 1 0 0 1 1 1v3m0 8v3a1 1 0 0 1-1 1h-3m-8 0H5a1 1 0 0 1-1-1v-3m8-9v9m-3-3 3 3 3-3"/></svg>试试导出</button>
       </div>
     </section>
-    <section class="window" id="window" aria-label="Safari 对话演示">
-      <div class="safari-bar">
-        <div class="traffic">
-          <i aria-hidden="true"></i><i aria-hidden="true"></i>
-          <button id="green" type="button" aria-label="将窗口展开为全屏" title="展开为全屏"></button>
+    <div class="window-slot">
+      <section class="window" id="window" aria-label="Safari 对话演示">
+        <div class="safari-bar">
+          <div class="traffic">
+            <i aria-hidden="true"></i><i aria-hidden="true"></i>
+            <button id="green" type="button" aria-label="放大窗口" title="放大窗口" aria-pressed="false"></button>
+          </div>
+          <button type="button" class="sidebar-control lens" id="sidebar-control" title="展开侧边栏" aria-label="展开侧边栏" aria-expanded="false"><svg viewBox="0 0 22 20" aria-hidden="true"><rect x="2.5" y="3.5" width="17" height="13" rx="2.8"/><path d="M9 4v12M5.1 6.5h1.5m-1.5 2.7h1.5"/></svg></button>
+          <div class="history lens">
+            <button type="button" id="previous" title="上一轮问答" aria-label="上一轮问答" disabled><svg viewBox="0 0 20 20"><path d="m12 4-6 6 6 6"/></svg></button>
+            <button type="button" id="next" title="下一轮问答" aria-label="下一轮问答"><svg viewBox="0 0 20 20"><path d="m8 4 6 6-6 6"/></svg></button>
+          </div>
+          <a class="address lens" href="https://chatgpt.com/share/6b0e8575-5464-83ea-b11a-d5954502db90" target="_blank" rel="noreferrer" aria-label="在 ChatGPT 打开原对话" title="在 ChatGPT 打开原对话">
+            <svg viewBox="0 0 18 18"><rect x="5" y="8" width="8" height="7" rx="1.6"/><path d="M6.5 8V5.6a2.5 2.5 0 0 1 5 0V8"/></svg>chatgpt.com
+          </a>
+          <button class="expand lens" type="button" id="expand" aria-label="放大窗口" aria-pressed="false" aria-controls="conversation" title="放大窗口">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path class="out" d="M7 3H3v4m10-4h4v4M3 13v4h4m10-4v4h-4"/><path class="in" d="M3 7h4V3m6 0v4h4M7 17v-4H3m14 0h-4v4"/></svg>
+          </button>
         </div>
-        <div class="history">
-          <button type="button" id="previous" title="上一轮问答" aria-label="上一轮问答" disabled><svg viewBox="0 0 20 20"><path d="m12 4-6 6 6 6"/></svg></button>
-          <button type="button" id="next" title="下一轮问答" aria-label="下一轮问答"><svg viewBox="0 0 20 20"><path d="m8 4 6 6-6 6"/></svg></button>
-        </div>
-        <a class="address" href="https://chatgpt.com/share/6b0e8575-5464-83ea-b11a-d5954502db90" target="_blank" rel="noreferrer" aria-label="在 ChatGPT 打开原对话" title="在 ChatGPT 打开原对话">
-          <svg viewBox="0 0 18 18"><rect x="5" y="8" width="8" height="7" rx="1.6"/><path d="M6.5 8V5.6a2.5 2.5 0 0 1 5 0V8"/></svg>chatgpt.com
-        </a>
-      </div>
-      <button class="expand" type="button" id="expand" aria-label="展开全屏" aria-pressed="false" aria-controls="conversation" title="展开全屏">
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path class="out" d="M7 3H3v4m10-4h4v4M3 13v4h4m10-4v4h-4"/><path class="in" d="M3 7h4V3m6 0v4h4M7 17v-4H3m14 0h-4v4"/></svg><span>全屏</span>
-      </button>
-      <div class="viewport"><iframe id="conversation" title="ChatGPT 公开对话与 Pocketta 导出工具" src="./conversation.html" allow="clipboard-write"></iframe></div>
-    </section>
+        <div class="viewport"><iframe id="conversation" title="ChatGPT 公开对话与 Pocketta 导出工具" src="./conversation.html" allow="clipboard-write"></iframe></div>
+      </section>
+    </div>
   </main>
   <script defer src="./site.js"></script>
 </body>

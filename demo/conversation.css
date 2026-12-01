@@ -72,6 +72,7 @@ article + article { margin-top: 58px; }
 .actions button[data-copied] { color: #078441; }
 .actions output { font-size: 12px; }
 .disclaimer { text-align: center; display: block; margin-top: 72px; font-size: 12px; }
+[data-view=preview] .column,[data-view=preview] .composer { max-width: 640px; }
 .composer-area { position: absolute; z-index: 2; bottom: 0; left: 0; right: 0; padding: 14px 0 23px; background: linear-gradient(transparent,var(--paper) 25%); pointer-events: none; }
 .composer { height: 52px; border: 1px solid #d4d4d4; border-radius: 32px; box-shadow: 0 2px 9px #0000000d; padding: 0 8px 0 16px; background: white; gap: 16px; pointer-events: auto; }
 .composer span { margin-right: auto; color: #848484; font-size: 17px; }
