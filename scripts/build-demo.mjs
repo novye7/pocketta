@@ -9,7 +9,6 @@ const copy = (from, to) => cp(new URL(from, root), new URL(to, output), { recurs
 await rm(output, { recursive: true, force: true });
 await mkdir(new URL("assets/", output), { recursive: true });
 await Promise.all([
-  copy("assets/icon.svg", "assets/icon.svg"),
   copy("docs/media/pocketta-otter.webp", "assets/otter.webp"),
   copy("docs/media/cover.webp", "assets/cover.webp"),
   copy("demo/media/", "media/"),
