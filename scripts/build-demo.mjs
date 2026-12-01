@@ -24,17 +24,22 @@ async function asset(name, extension, content) {
 
 const modules = ["components", "color", "capture", "outline", "vector-source", "native-svg", "raster", "exporter", "picker", "hover"];
 const engine = (await Promise.all(modules.map(name => read(`extension/${name}.js`)))).join("\n");
-const [runtime, site, css] = await Promise.all([
-  asset("pocketta", "js", engine),
-  asset("site", "js", await read("demo/site.js")),
-  asset("site", "css", await read("demo/site.css")),
-]);
-let page = (await read("demo/index.html"))
-  .replace("<!-- POCKETTA_RUNTIME -->", `<script defer data-pocketta-demo src="${runtime}"></script>`)
-  .replace("./site.js", site)
-  .replace("./site.css", css);
-for (const id of ["attention", "chatgpt"]) {
-  const transcript = await read(`demo/conversations/${id}.html`);
-  page = page.replace(`<!-- ${id} -->`, () => "\n" + transcript + "\n");
+for (const [template, entry] of [["index", "site"], ["conversation", "conversation"]]) {
+  const source = await read(`demo/${entry}.js`);
+  const [script, css] = await Promise.all([
+    asset(entry, "js", template === "conversation" ? engine + "\n" + source : source),
+    asset(entry, "css", await read(`demo/${entry}.css`)),
+  ]);
+  let page = (await read(`demo/${template}.html`))
+    .replace(`./${entry}.js`, script)
+    .replace(`./${entry}.css`, css);
+  if (template === "conversation") {
+    const actions = await read("demo/reply-actions.html");
+    page = page.replaceAll("<!-- reply actions -->", () => actions);
+    for (const id of ["attention", "chatgpt"]) {
+      const transcript = await read(`demo/conversations/${id}.html`);
+      page = page.replace(`<!-- ${id} -->`, () => "\n" + transcript + "\n");
+    }
+  }
+  await writeFile(new URL(`${template}.html`, output), page);
 }
-await writeFile(new URL("index.html", output), page);

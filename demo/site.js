@@ -1,65 +1,99 @@
 (() => {
-  const tabs = [...document.querySelectorAll('[role="tab"]')];
-  const picker = globalThis.__chatgptUIExportPicker;
-  const components = globalThis.__chatgptUIExportComponents;
+  const frame = document.getElementById("conversation");
+  const panel = document.getElementById("window");
+  const expand = document.getElementById("expand");
+  const previous = document.getElementById("previous");
+  const next = document.getElementById("next");
+  const tryButton = document.getElementById("try-export");
+  const chat = () => frame.contentWindow.pockettaConversation;
+  let full = false;
+  let opener;
+  let savedPageY = 0;
 
-  function selectTurn(id, focus = false) {
-    const selected = tabs.find(tab => tab.getAttribute("aria-controls") === id) || tabs[0];
-    picker.close();
-    for (const tab of tabs) {
-      const active = tab === selected;
-      tab.setAttribute("aria-selected", String(active));
-      tab.tabIndex = active ? 0 : -1;
-      document.getElementById(tab.getAttribute("aria-controls")).hidden = !active;
+  function turnControls(index) {
+    previous.disabled = index === 0;
+    next.disabled = index === 1;
+  }
+  function ready() {
+    if (!chat()) return;
+    chat().setView(full);
+    if (location.hash === "#chatgpt") chat().showTurn(1);
+    turnControls(chat().currentTurn());
+    tryButton.disabled = false;
+  }
+  frame.addEventListener("pocketta-turn", event => turnControls(event.detail));
+  frame.addEventListener("pocketta-ready", ready);
+  ready();
+
+  function goTo(index) {
+    chat()?.showTurn(index);
+    history.replaceState(null, "", index ? "#chatgpt" : "#attention");
+  }
+  previous.addEventListener("click", () => goTo(0));
+  next.addEventListener("click", () => goTo(1));
+  window.addEventListener("hashchange", () => chat()?.showTurn(location.hash === "#chatgpt" ? 1 : 0));
+  tryButton.addEventListener("click", () => {
+    if (matchMedia("(max-width: 850px)").matches) panel.scrollIntoView({ block: "start", behavior: "instant" });
+    frame.focus();
+    chat()?.tryExport();
+  });
+
+  function layout(on) {
+    const mark = chat()?.bookmark();
+    const before = panel.getBoundingClientRect();
+    full = on;
+    panel.classList.toggle("is-full", on);
+    document.body.classList.toggle("expanded", on);
+    document.querySelector(".masthead").inert = on;
+    document.querySelector(".intro").inert = on;
+    const label = on ? "退出全屏" : "展开全屏";
+    expand.title = label;
+    expand.setAttribute("aria-label", label);
+    expand.setAttribute("aria-pressed", String(on));
+    expand.querySelector("span").textContent = on ? label : "全屏";
+    chat()?.setView(on);
+    frame.getBoundingClientRect();
+    chat()?.restore(mark);
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const after = panel.getBoundingClientRect();
+      const offset = `translate(${before.left - after.left}px,${before.top - after.top}px)`;
+      const scale = `scale(${before.width / after.width},${before.height / after.height})`;
+      panel.animate([{ transformOrigin: "top left", transform: offset + " " + scale }, { transformOrigin: "top left", transform: "none" }], {
+        duration: 190, easing: "cubic-bezier(.2,.7,.3,1)",
+      });
     }
-    if (focus) selected.focus();
+    if (on) expand.focus({ preventScroll: true });
+    else {
+      window.scrollTo({ top: savedPageY, behavior: "instant" });
+      opener?.focus({ preventScroll: true });
+    }
   }
-
-  for (const [index, tab] of tabs.entries()) {
-    const activate = (next, focus) => {
-      const id = next.getAttribute("aria-controls");
-      history.replaceState(null, "", "#" + id);
-      selectTurn(id, focus);
-    };
-    tab.addEventListener("click", () => activate(tab, false));
-    tab.addEventListener("keydown", event => {
-      let next;
-      if (event.key === "Home") next = tabs[0];
-      if (event.key === "End") next = tabs.at(-1);
-      if (event.key === "ArrowRight") next = tabs[(index + 1) % tabs.length];
-      if (event.key === "ArrowLeft") next = tabs[(index + tabs.length - 1) % tabs.length];
-      if (!next) return;
-      event.preventDefault();
-      activate(next, true);
-    });
+  function enter(button) {
+    if (full) return;
+    opener = button;
+    savedPageY = window.scrollY;
+    layout(true);
+    // The viewport layout also works without native element fullscreen (e.g. iPhone).
+    panel.requestFullscreen?.().catch(() => {});
   }
-  selectTurn(location.hash.slice(1));
-  window.addEventListener("hashchange", () => selectTurn(location.hash.slice(1)));
-
-  document.getElementById("try-export").addEventListener("click", () => {
-    const reply = document.querySelector('[role="tabpanel"]:not([hidden]) .reply');
-    const target = reply.querySelector("[data-demo-target]");
-    if (!target) return;
-    const smallViewport = target.offsetHeight > innerHeight * .75;
-    target.scrollIntoView({ block:smallViewport ? "start" : "center", behavior:"instant" });
-    picker.open(target);
+  function leave() {
+    if (!full) return;
+    if (document.fullscreenElement === panel) document.exitFullscreen().catch(() => layout(false));
+    else layout(false);
+  }
+  document.addEventListener("fullscreenchange", () => {
+    if (!document.fullscreenElement && full) layout(false);
   });
-
-  // On touch screens the component itself takes the place of the hover chip.
-  let touchStart = null;
-  document.addEventListener("pointerdown", event => {
-    touchStart = event.pointerType === "touch" && !picker.active ? components.top(event.target) : null;
-  }, { passive:true });
-  document.addEventListener("click", event => {
-    const target = touchStart;
-    touchStart = null;
-    if (target && !picker.active && target.contains(event.target) && !event.target.closest("a,button")) picker.open(target);
-  });
-
+  expand.addEventListener("click", () => full ? leave() : enter(expand));
+  const green = document.getElementById("green");
+  green.addEventListener("click", () => enter(green));
+  frame.addEventListener("pocketta-exit", leave);
   document.addEventListener("keydown", event => {
-    if (event.altKey && event.shiftKey && event.code === "KeyE") {
+    if (event.key === "Escape") leave();
+    if (event.altKey && event.shiftKey && event.code === "KeyE" && chat()) {
       event.preventDefault();
-      picker.toggle();
+      frame.focus();
+      frame.contentWindow.__chatgptUIExportPicker.toggle();
     }
   });
 })();

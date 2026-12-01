@@ -41,7 +41,7 @@ Pocketta 让你直接选中一个组件，按它本身的边界导出：PNG 适�
 
 ## 在线试用
 
-打开[互动演示](https://pocketta.iiiwonder.me)，点击「试试导出」，就可以把图表复制或下载到自己的设备。页面收录了[一段公开的 ChatGPT 对话](https://chatgpt.com/share/6b0e8575-5464-83ea-b11a-d5954502db90)中的两轮问答，使用与扩展相同的选框和导出代码。手机上可以直接轻触组件。
+打开[互动演示](https://pocketta.iiiwonder.me)，Safari 窗口会停在第一张插图。点「试试导出」即可复制或下载，手机上也可以轻触插图。点绿色窗口按钮或「全屏」可展开当前对话，保留选区和阅读位置。窗口的前后箭头可以跳转两轮问答，地址栏链接到[ChatGPT 原对话](https://chatgpt.com/share/6b0e8575-5464-83ea-b11a-d5954502db90)。
 
 本地预览只需要 Node.js 和一个静态文件服务器。在仓库根目录运行：
 
@@ -50,7 +50,7 @@ npm run build:demo
 python3 -m http.server 8000 --bind 127.0.0.1 --directory dist/demo
 ```
 
-打开 `http://localhost:8000` 即可试用。发布时将 `dist/demo/` 放在 HTTPS 静态站点上，浏览器即可使用剪贴板。
+打开 `http://localhost:8000` 即可试用。发布时将 `dist/demo/` 放在 HTTPS 静态站点上，浏览器即可使用剪贴板。如果配置了 CSP，请允许同源框架加载（`frame-src 'self'`），并允许 `conversation.html` 嵌入同源页面（`frame-ancestors 'self'`）。
 
 ## 安装
 
