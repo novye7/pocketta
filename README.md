@@ -50,7 +50,7 @@ npm run build:demo
 python3 -m http.server 8000 --bind 127.0.0.1 --directory dist/demo
 ```
 
-打开 `http://localhost:8000` 即可试用。发布时将 `dist/demo/` 放在 HTTPS 静态站点上，浏览器即可使用剪贴板。如果配置了 CSP，请允许同源框架加载（`frame-src 'self'`），并允许 `conversation.html` 嵌入同源页面（`frame-ancestors 'self'`）。
+打开 `http://localhost:8000` 即可试用。发布时将 `dist/demo/` 放在 HTTPS 静态站点上，浏览器即可使用剪贴板。如果配置了 CSP，请使用 `frame-src 'self' blob:` 和 `frame-ancestors 'self'`，以便本站嵌入同源对话，并允许 Safari 下载对话中生成的文件。
 
 ## 安装
 
