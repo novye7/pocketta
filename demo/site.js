@@ -58,7 +58,12 @@
       const after = panel.getBoundingClientRect();
       const offset = `translate(${before.left - after.left}px,${before.top - after.top}px)`;
       const scale = `scale(${before.width / after.width},${before.height / after.height})`;
-      panel.animate([{ transformOrigin: "top left", transform: offset + " " + scale }, { transformOrigin: "top left", transform: "none" }], {
+      // Keep the window controls under the pointer while the conversation expands.
+      const viewport = panel.querySelector(".viewport");
+      viewport.animate(on ? [
+        { transformOrigin: "top left", transform: offset + " " + scale },
+        { transformOrigin: "top left", transform: "none" },
+      ] : [{ opacity: .92 }, { opacity: 1 }], {
         duration: 190, easing: "cubic-bezier(.2,.7,.3,1)",
       });
     }
