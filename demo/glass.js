@@ -1,5 +1,4 @@
-// Each pill samples the toolbar's light field. Displace only its rounded rim,
-// leaving the controls and their hit areas untouched.
+// Refract the capsule's edge highlight without distorting the controls.
 document.addEventListener("DOMContentLoaded", () => {
   const bar = document.querySelector(".safari-bar");
   const lenses = [...bar.querySelectorAll(".lens")];
@@ -51,11 +50,8 @@ document.addEventListener("DOMContentLoaded", () => {
   }
   const sizes = [];
   function sample() {
-    const scene = bar.getBoundingClientRect();
-    bar.style.setProperty("--sample-size", scene.width + "px " + scene.height + "px");
     lenses.forEach((lens, i) => {
       const rect = lens.getBoundingClientRect();
-      lens.style.setProperty("--sample-offset", (scene.left - rect.left) + "px " + (scene.top - rect.top) + "px");
       const width = Math.max(1, Math.round(rect.width));
       const height = Math.max(1, Math.round(rect.height));
       const size = width + "x" + height;
@@ -69,6 +65,6 @@ document.addEventListener("DOMContentLoaded", () => {
     clearTimeout(timer);
     timer = setTimeout(sample, 70);
   });
-  for (const element of [bar, ...lenses]) observer.observe(element);
+  for (const lens of lenses) observer.observe(lens);
   sample();
 }, { once: true });
