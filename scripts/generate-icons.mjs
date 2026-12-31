@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { browser } from "./agent-browser.mjs";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -7,11 +7,8 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const destination = new URL("../extension/icons/", import.meta.url);
 const svg = readFileSync(new URL("../assets/icon.svg", import.meta.url), "utf8");
-const session = execFileSync("agent-browser", ["session", "id", "--scope", "worktree", "--prefix", "uikit-icons"], { cwd: root, encoding: "utf8" }).trim();
-const call = (args, input) => execFileSync("agent-browser", ["--session", session, ...args], {
-  cwd: root, input, encoding: "utf8", maxBuffer: 4 * 1024 * 1024, timeout: 120_000,
-  stdio: ["pipe", "pipe", "pipe"]
-});
+const session = browser(["session", "id", "--scope", "worktree", "--prefix", "uikit-icons"], { cwd: root }).trim();
+const call = (args, input) => browser(["--session", session, ...args], { cwd: root, input });
 // Has no side effects on the page, so it is safe if the CLI evaluates it twice.
 const draw = (size, margin) => `(async () => {
   const image = new Image();

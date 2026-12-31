@@ -45,8 +45,9 @@ export async function testImageAccess(root, run, session) {
     };
   `);
   const env = { ...process.env, AGENT_BROWSER_EXTENSIONS: unpacked, AGENT_BROWSER_DOWNLOAD_PATH: dir };
-  const call = args => run(args, undefined, env, session + "-images");
-  const get = code => call(["eval", code]).trim();
+  const call = (args, input) => run(args, input, env, session + "-images");
+  // The encoded PNG alone can exceed the Windows command-line limit.
+  const get = code => call(["eval", "--stdin"], code).trim();
   const wait = code => call(["wait", "--fn", code]);
   const ui = 'document.getElementById("pocketta")?.shadowRoot';
   const action = ui + '?.getElementById("notice-action")';

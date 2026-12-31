@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { browser } from "../agent-browser.mjs";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -55,8 +55,8 @@ export async function probe(extension, samples = pages) {
   let command;
   const run = (args, input) => {
     command = args[0];
-    return execFileSync("agent-browser", ["--session", session, ...args], {
-      input, encoding: "utf8", timeout: 50000, stdio: "pipe", maxBuffer: 4_000_000,
+    return browser(["--session", session, ...args], {
+      input, timeout: 50000,
       env: { ...process.env, AGENT_BROWSER_EXTENSIONS: resolve(extension), AGENT_BROWSER_DOWNLOAD_PATH: downloads }
     });
   };

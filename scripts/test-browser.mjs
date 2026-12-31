@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { browser } from "./agent-browser.mjs";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,11 +12,9 @@ const names = process.argv.slice(2);
 const groups = ["renderer", "images", "picker", "state", "viewport", "meaning", "compatibility", "layout", "fidelity", "extension", "image-access"];
 const tests = names.length ? names : groups;
 if (tests.some(name => !groups.includes(name))) throw new Error("Use " + groups.join(", "));
-const session = execFileSync("agent-browser", ["session", "id", "--scope", "worktree", "--prefix", "uikit-regression"], { cwd: root, encoding: "utf8" }).trim();
-const call = (args, input, env = process.env, name = session) => execFileSync("agent-browser", ["--session", name, ...args], {
-  cwd: root, input, env, encoding: "utf8", maxBuffer: 4 * 1024 * 1024, timeout: 120_000,
-  stdio: ["pipe", "pipe", "pipe"]
-});
+const session = browser(["session", "id", "--scope", "worktree", "--prefix", "uikit-regression"], { cwd: root }).trim();
+const call = (args, input, env = process.env, name = session) =>
+  browser(["--session", name, ...args], { cwd: root, input, env });
 const evaluate = code => call(["eval", "--stdin"], code);
 function fixtures(tests) {
   call(["open"]);
