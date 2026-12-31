@@ -160,7 +160,8 @@
       if (Math.abs(liveData[i] - outlinedData[i]) > 96) outlineFar++;
       if (outlinedData[i] > 128) outlineInk++;
     }
-    assert(outlineInk > 1000 && outlineFar / (liveData.length / 4) < 0.004, "Outlined text matches live text");
+    assert(outlineInk > 1000 && outlineFar / (liveData.length / 4) < 0.004,
+      `Outlined text matches live text (${outlineFar} differing pixels, ${outlineInk} ink pixels)`);
     try { await render(fixture,{format:"svg",text:"invalid"}); throw new Error("Expected text option rejection"); }
     catch (error) { assert(error.message.includes("文字选项"), "Unknown text options fail explicitly"); }
     const svgPixels = await pixels(svgResult);
@@ -201,9 +202,9 @@
     const labelSvg = await parse(labels, "live");
     const texts = [...labelSvg.querySelectorAll("text")];
     const positions = value => texts.find(node => node.textContent === value)?.getAttribute("x").split(" ").length;
-    assert(positions("Alpha 中文 beta") === 1 &&
+    assert(positions("Alpha 中文 beta") === 13 && texts[0].getAttribute("font-family").startsWith("sans-serif,") &&
       (!CSS.supports("-webkit-font-smoothing", "antialiased") || texts[0].style.webkitFontSmoothing === "antialiased"),
-      "Simple editable labels keep the source smoothing and one starting position");
+      "One editable mixed-script label keeps source positions, font priority and smoothing");
     assert(positions("ABC") === 3 && positions("X Y") === 3 && positions("CASE") === 4 && positions("שלום") === 4,
       "Letter and word spacing, case transformations and RTL retain per-character positions");
     assert(positions("AB") === 2 && positions("CD") === 2 && !positions("abcdefghij") &&
@@ -211,6 +212,10 @@
     const traced = await parse(labels.firstChild, "outline");
     assert(!traced.querySelector("text") && traced.querySelectorAll("use").length === 11,
       "Outline mode measures every non-space grapheme even on simple lines");
+    labels.innerHTML = "<div>Alpha beta</div><div>中文标签</div><div>记录 123</div>";
+    const simple = [...(await parse(labels, "live")).querySelectorAll("text")];
+    assert(simple.map(node => node.getAttribute("x").split(" ").length).join() === "1,1,6",
+      "Single-script labels stay compact and fallback fonts cannot move numeric values");
     labels.style.whiteSpace = "nowrap";
     labels.textContent = "X".repeat(120001);
     try { await parse(labels, "live"); throw new Error("Expected character limit"); }

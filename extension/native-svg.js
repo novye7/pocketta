@@ -5,7 +5,6 @@
   const NS = "http://www.w3.org/2000/svg";
   const XLINK = "http://www.w3.org/1999/xlink";
   const CJK_FALLBACKS = ['"PingFang SC"', '"Hiragino Sans GB"', '"Microsoft YaHei"', '"Noto Sans CJK SC"'];
-  const CLASSIC_GENERIC = /^(sans-serif|serif|monospace|cursive|fantasy)$/i;
   const TRANSPARENT = { r: 0, g: 0, b: 0, a: 0 };
 
   const number = value => Math.round(value * 1000) / 1000;
@@ -15,11 +14,9 @@
   // names for design tools that cannot resolve system keywords.
   function fontStack(family) {
     const parts = String(family || "sans-serif").split(",").map(part => part.trim()).filter(Boolean);
-    // Insert before the trailing classic generic, so Latin and monospace
-    // families earlier in the stack still win for their own glyphs.
-    const generic = parts.findLastIndex(part => CLASSIC_GENERIC.test(part));
-    const at = generic < 0 ? parts.length : generic;
-    return [...parts.slice(0, at), ...CJK_FALLBACKS, ...parts.slice(at)].join(", ");
+    // A CJK font often contains its own Latin glyphs. Putting it before
+    // sans-serif or monospace changes the source font for the entire label.
+    return [...new Set([...parts, ...CJK_FALLBACKS])].join(", ");
   }
 
   function gradientStops(value) {

@@ -258,11 +258,15 @@
   // Keep the grapheme path for mixed direction, combining/formatting marks
   // and supplementary characters. A wrap is checked by the Range below.
   const COMPLEX_TEXT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]|\p{Mark}|\p{Cf}|[^\u0000-\uffff]/u;
+  // Substitution of even one CJK font can shift every Latin character or
+  // number that follows it. Preserve their DOM offsets in one editable label.
+  const EAST_ASIAN = /[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}\p{Script=Hangul}]/u;
   function simpleLine(text, style) {
     return style.direction === "ltr" && style["writing-mode"] === "horizontal-tb" &&
       style["text-transform"] === "none" && style["letter-spacing"] === "normal" &&
       ["normal", "0px"].includes(style["word-spacing"]) && style["text-align"] !== "justify" &&
-      !/^\s|\s$|[^\S ]| {2}/u.test(text) && !COMPLEX_TEXT.test(text);
+      !/^\s|\s$|[^\S ]| {2}/u.test(text) && !COMPLEX_TEXT.test(text) &&
+      !(EAST_ASIAN.test(text) && /[\p{Script=Latin}0-9]/u.test(text));
   }
 
   function applyTransform(record, style) {
