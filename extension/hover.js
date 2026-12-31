@@ -8,8 +8,7 @@
   existing?.dispose?.();
   // A copy orphaned by an extension reload may live out of reach; its element is not.
   document.getElementById("pocketta-hover")?.remove();
-  const Components = globalThis.__chatgptUIExportComponents;
-  if (!Components) return;
+  if (!globalThis.__chatgptUIExportComponents) return;
 
   // Always on, and deliberately small: it shows an export button over a UI
   // component and hands that component to the picker, which is injected on
@@ -46,6 +45,7 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V6.5A2.5 2.5 0 0 1 6.5 4H8m8 0h1.5A2.5 2.5 0 0 1 20 6.5V8m0 8v1.5a2.5 2.5 0 0 1-2.5 2.5H16m-8 0H6.5A2.5 2.5 0 0 1 4 17.5V16"/><path d="M12 8v7.5m-3-3 3 3 3-3"/></svg>
     </button>`;
   const chip = shadow.querySelector("button");
+  if (!demo) chip.title += ` · Pocketta ${VERSION}`;
   const ring = shadow.querySelector(".ring");
   let target = null;      // the component the button is attached to
   let candidate = null;   // the component under the pointer, waiting out the delay
@@ -119,7 +119,7 @@
     frame = requestAnimationFrame(() => {
       if (node !== lastNode) {
         lastNode = node;
-        lastFound = Components.top(node);
+        lastFound = globalThis.__chatgptUIExportComponents.top(node);
       }
       const found = pickerActive() || !lastFound?.isConnected ? null : lastFound;
       if (!found) {

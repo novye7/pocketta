@@ -1,6 +1,6 @@
 {
   "name": "pocketta",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Export selected ChatGPT intelligent UI components to SVG or PNG.",
   "scripts": {

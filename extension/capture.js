@@ -200,7 +200,8 @@
       const copy = copies[index];
       for (const attribute of [...copy.attributes]) if (/^on/i.test(attribute.name)) copy.removeAttribute(attribute.name);
       if (original instanceof HTMLImageElement) {
-        const optional = index > 0 && globalThis.__chatgptUIExportComponents?.isSourceIcon(original);
+        // Without the optional classifier, keep treating images as required.
+        const optional = index > 0 && globalThis.__chatgptUIExportComponents?.isSourceIcon?.(original);
         let data;
         try {
           if (!original.complete || !original.naturalWidth) throw new Error("图片尚未加载完成，请稍后重试。");

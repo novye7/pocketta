@@ -1,7 +1,9 @@
 (() => {
   "use strict";
   const VERSION = globalThis.chrome?.runtime?.getManifest?.().version ?? "standalone";
-  if (globalThis.__chatgptUIExportComponents?.version === VERSION) return;
+  // Chrome can cache the startup content script while executeScript reads
+  // newer files from an unpacked extension with the same manifest version.
+  // Refresh this stateless API whenever the worker injects the export scripts.
 
   // ChatGPT renders an intelligent UI response as one tree of typed nodes
   // (`data-d-component`). Paragraphs, headings, lists and quotes are nodes of

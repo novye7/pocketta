@@ -17,8 +17,6 @@
   // A copy left behind by an earlier version of the extension notices this and stops.
   document.getElementById("pocketta")?.remove();
 
-  const Components = globalThis.__chatgptUIExportComponents;
-  const Color = globalThis.__chatgptUIExportColor;
   const SETTINGS_KEY = "chatgpt-ui-export.settings";
   const GAP = 3;             // space between a component and the ring around it
   const MARGIN = 12;         // the bar keeps this distance from the window edges
@@ -214,7 +212,7 @@
 
   let session = null;
 
-  function create() {
+  function create(Components) {
     const lifetime = new AbortController();
     const { signal } = lifetime;
     const host = document.createElement("div");
@@ -1132,8 +1130,9 @@
   }
 
   function open(target) {
-    if (!Components || !Color || !globalThis.__chatgptUIExportRenderer) return;
-    session ||= create();
+    const components = globalThis.__chatgptUIExportComponents;
+    if (!components || !globalThis.__chatgptUIExportColor || !globalThis.__chatgptUIExportRenderer) return;
+    session ||= create(components);
     session.start(target);
   }
 

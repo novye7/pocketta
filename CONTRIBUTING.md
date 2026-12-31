@@ -24,7 +24,7 @@ npm run test:browser
 | `picker` | 悬停入口、选区层级、键盘、复制和下载、离屏返回和对话虚拟滚动 |
 | `layout` | 窄屏布局、选项开合、导出尺寸变化 |
 | `fidelity` | 在 1×、2× 下对照 DOM 截图和导出 SVG，覆盖圆角、边框、平移、旋转装饰、文字和列表 |
-| `extension` | 用独立 Chrome 会话分别加载仓库根目录和 `extension/`，经悬浮按钮启动后台脚本，检查下载的 PNG 尺寸和 SVG 文字 |
+| `extension` | 用独立 Chrome 会话验证两种安装目录，以及已打开的页面仍保留旧脚本时原地更新扩展，检查 PNG 和 SVG 文件及图标提示 |
 
 `picker` 使用浏览器的 `ClipboardItem`，模拟系统剪贴板的写入接口。它能验证写入时机、数据类型和内容，无法验证系统授权或粘贴目标的兼容性。
 
@@ -36,6 +36,8 @@ npm run test:browser
 - [components.js](extension/components.js) 识别组件、父子选区和选择位置。[picker.js](extension/picker.js) 管理工具条与交互。
 - [exporter.js](extension/exporter.js) 是两种格式的公共入口。[capture.js](extension/capture.js) 采集布局、资源和当前表单状态。
 - [raster.js](extension/raster.js) 通过浏览器排版生成 PNG。[native-svg.js](extension/native-svg.js) 组合原生矢量元素，[vector-source.js](extension/vector-source.js) 处理已有 SVG 和图表标签，[outline.js](extension/outline.js) 处理文字转曲。
+
+开发时原地替换文件，Chrome 可能继续使用启动时缓存的常驻脚本，点击导出时才从磁盘读到新代码。这两批脚本可能报告同一个清单版本。每次注入导出模块时都要重建无状态的组件 API，悬浮按钮和工具条继续复用已有监听器。新增可选能力时，请覆盖旧接口缺少该方法的情况。
 
 ## 适配新的 ChatGPT 页面
 

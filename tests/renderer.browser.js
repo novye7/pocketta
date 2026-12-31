@@ -227,6 +227,14 @@
     card.append(wrapper);
     await image.decode();
     const components = globalThis.__chatgptUIExportComponents;
+    try {
+      const { isSourceIcon, ...legacy } = components;
+      globalThis.__chatgptUIExportComponents = Object.freeze(legacy);
+      assert((await render(wrapper)).format === "png" && (await parse(wrapper, "live")).querySelector("svg svg text")?.textContent === "A",
+        "A startup API without the icon classifier still exports embedded diagrams as PNG and SVG");
+    } finally {
+      globalThis.__chatgptUIExportComponents = components;
+    }
     assert(components.inner(wrapper).includes(image) && components.outer(image) === wrapper, "Source SVG is selectable independently of a same-size wrapper");
     const standalone = await parse(image, "live");
     assert(standalone.documentElement.getAttribute("viewBox") === "10 20 80 40" && !standalone.querySelector("rect,image") && standalone.querySelector("text"), "Standalone source preserves viewBox, transparency and live type");
