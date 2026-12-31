@@ -22,7 +22,8 @@ function fixtures(tests, call) {
   const evaluate = code => call(["eval", "--stdin"], code);
   // DOM screenshots can use LCD subpixel colours, while SVG on canvas
   // uses grayscale antialiasing. Match them only for the pixel comparison.
-  call(tests[0] === "fidelity" ? ["--args", "--disable-lcd-text", "open"] : ["open"]);
+  // A bare "open" relaunches the default browser and discards launch args.
+  call(tests[0] === "fidelity" ? ["--args", "--disable-lcd-text", "open", "about:blank"] : ["open"]);
   report.environment.browser = evaluate("navigator.userAgent").match(/(?:HeadlessChrome|Chrome)\/[\d.]+/)?.[0];
   // Intercept before navigation, so fixtures never fetch a real conversation.
   call(["network", "route", "https://chatgpt.com/ui-export-test", "--body", "{}"]);
