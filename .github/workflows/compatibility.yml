@@ -14,7 +14,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: compatibility-${{ github.ref }}
+  group: pocketta-compatibility-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -54,3 +54,28 @@ jobs:
         run: node scripts/compatibility/run.mjs development extension
       - id: release
         run: node scripts/compatibility/run.mjs release .scratchpad/release/extension
+
+  report:
+    needs: [offline, retry-offline, live]
+    if: ${{ !cancelled() && needs.offline.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Summarize checks and maintain confirmed incidents
+        env:
+          OFFLINE: ${{ needs.offline.result }}
+          RETRY: ${{ needs.retry-offline.result }}
+          LIVE: ${{ needs.live.result }}
+          DEVELOPMENT: ${{ needs.live.outputs.development }}
+          RELEASE: ${{ needs.live.outputs.release }}
+          GH_TOKEN: ${{ github.ref_name == github.event.repository.default_branch && (github.event_name == 'schedule' || inputs.notify) && github.token || '' }}
+        run: node scripts/compatibility/report.mjs
