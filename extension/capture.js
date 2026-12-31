@@ -438,6 +438,8 @@
       kind: "element", tag: source.localName, node: source, copy: clone, clip: false,
       rect: { x: 0, y: 0, width: origin.width, height: origin.height }, style: rootStyle, children: []
     };
+    // A standalone chart uses the same sanitized vector import as an inline SVG.
+    if (source instanceof SVGSVGElement) return { root: { ...root, kind: "icon" }, width, height };
     applyTransform(root, computed);
     if (source instanceof HTMLImageElement) root.media = "image";
     root.clip = [rootStyle["overflow-x"], rootStyle["overflow-y"]].some(value => ["hidden", "clip", "scroll", "auto"].includes(value));

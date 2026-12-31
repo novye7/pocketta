@@ -306,8 +306,8 @@
         return node?.isConnected ? node : null;
       };
     };
-    const composer = lookup(() => document.querySelector("form[data-chatgpt-composer], form:has(#prompt-textarea)"));
-    const column = lookup(() => document.querySelector(Components.ROOT) || document.querySelector("main"));
+    const composer = lookup(Components.composer);
+    const column = lookup(Components.column);
     const radiusOf = node => {
       const style = getComputedStyle(node);
       return ["border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"]
@@ -321,7 +321,7 @@
     };
     const keyText = node => {
       const key = Components.keyOf(node);
-      return key ? `${key.selector}/${key.path.join(".")}` : "";
+      return key ? `${key.selector}/${key.path.join(".")}` : node;
     };
 
     // The selection, found again if ChatGPT re-rendered it.
@@ -664,7 +664,7 @@
       const view = scroller.getBoundingClientRect();
       const page = scroller.clientHeight * 0.85;
       // Distances along the direction of travel, from the trailing edge of the window.
-      const spans = [...document.querySelectorAll(Components.ROOT)].map(root => root.getBoundingClientRect()).filter(rect => rect.height)
+      const spans = Components.replies().map(root => root.getBoundingClientRect()).filter(rect => rect.height)
         .map(rect => direction > 0 ? [rect.top - view.top, rect.bottom - view.top] : [view.bottom - rect.bottom, view.bottom - rect.top])
         .sort((a, b) => a[0] - b[0]);
       let reach = 0;
@@ -678,7 +678,7 @@
     }
 
     async function seek(direction, resume = null) {
-      const anchor = current() || document.querySelector(Components.ROOT) || document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+      const anchor = current() || Components.column() || document.elementFromPoint(innerWidth / 2, innerHeight / 2);
       const scroller = scrollerOf(anchor);
       if (!scroller) return edge(direction);
       const run = ++seekRun;
@@ -1143,7 +1143,7 @@
     }
 
     function start(target) {
-      const node = target instanceof HTMLElement && target.isConnected && Components.isComponent(target) && Components.isVisible(target) ? target : null;
+      const node = target?.isConnected && Components.isComponent(target) && Components.isVisible(target) ? target : null;
       if (node) return select(node, { show: false });
       const near = nearest();
       if (near) select(near);

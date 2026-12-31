@@ -13,11 +13,17 @@
   // turn. Use the turn's id, independent of section labels and CSS classes.
   const ROOTS = [
     { match: "[data-dil-message-id]", id: "data-dil-message-id" },
-    { match: '[data-message-role="assistant"][id]', id: "id" },
-    { match: '[data-message-author-role="assistant"][data-message-id]', id: "data-message-id" }
+    { match: '[data-message-role="assistant"]', id: "id" },
+    { match: '[data-message-author-role="assistant"]', id: "data-message-id" }
   ];
   const ROOT = ROOTS.map(source => source.match).join(", ");
-  const NODES = "[data-d-component], table";
+  const NODES = "[data-d-component], table, svg";
+  const USER = '[data-message-role="user"], [data-message-author-role="user"]';
+  const EDITOR = 'form[data-chatgpt-composer], form:has(#prompt-textarea), [contenteditable="true"], [role="textbox"]';
+  const EXCLUDED = USER + ", " + EDITOR + ", pre, code, nav, [inert], [hidden], [aria-hidden=true]";
+  const replies = () => [...document.querySelectorAll(ROOT)].filter(node => !node.closest(EXCLUDED));
+  const composer = () => document.querySelector(EDITOR);
+  const column = () => document.querySelector(ROOT) || document.querySelector("main");
   const PROSE_TYPES = new Set([
     "text", "title", "caption", "blockquote", "list", "list-item", "divider", "math", "code", "icon",
     "popover-trigger", "link", "table-section", "table-row", "table-cell", "spacer", "favicon"
@@ -30,7 +36,7 @@
   const MIN_WIDTH = 48;
   const MIN_HEIGHT = 24;
 
-  const typeOf = node => node.localName === "table" ? "table" : node.getAttribute("data-d-component");
+  const typeOf = node => node.matches("table, svg") ? node.localName : node.getAttribute("data-d-component");
 
   // A citation's decorative site icon is optional. Never infer this from the
   // image URL, size alone, or the language of the surrounding content.
@@ -41,13 +47,30 @@
     return width > 0 && height > 0 && width <= 16 && height <= 16;
   }
 
+  // Fallbacks are intentionally limited to structured data and labelled
+  // figures. A generic rectangle, inline glyph or uploaded photo is ambiguous.
+  function semantic(node) {
+    if (!node.closest(ROOT) || node.closest('button, a, [role="button"], [role="presentation"], [data-d-inline], [data-d-text-flow]')) return false;
+    if (node instanceof HTMLTableElement) {
+      return node.rows.length >= 2 && node.rows[0].cells.length >= 2 &&
+        !!node.querySelector("th") && !!node.querySelector("td") && !node.closest("td, th");
+    }
+    if (!(node instanceof SVGSVGElement) || node.ownerSVGElement || node.parentElement?.closest("[data-d-component]")) return false;
+    const rect = node.getBoundingClientRect();
+    return rect.width >= 120 && rect.height >= 60 &&
+      (node.matches('[role="img"][aria-label]') || !!node.querySelector(":scope > title") || !!node.closest("figure")) &&
+      !!node.querySelector("path, rect, circle, line, polygon, polyline");
+  }
+
   function isComponent(node) {
-    if (!(node instanceof HTMLElement)) return false;
+    if (!(node instanceof Element) || !node.matches(NODES) || node.closest(EXCLUDED)) return false;
     const type = node.getAttribute("data-d-component");
+    if (node instanceof SVGSVGElement) return type === "svg" || (!type && semantic(node));
+    if (!(node instanceof HTMLElement)) return false;
     // A table component is a full-bleed scrolling frame; the table inside it is
     // the part worth exporting, so the table element stands for the component.
     if (node.localName === "table") {
-      return type === "table" || (!type && node.parentElement?.closest("[data-d-component]")?.getAttribute("data-d-component") === "table");
+      return type === "table" || (!type && (node.parentElement?.closest("[data-d-component]")?.getAttribute("data-d-component") === "table" || semantic(node)));
     }
     if (node instanceof HTMLImageElement && type === "svg") return true;
     if (!type || PROSE_TYPES.has(type) || PROSE_TAGS.has(node.localName)) return false;
@@ -149,14 +172,14 @@
     const { match, id } = ROOTS.find(source => root.matches(source.match));
     const value = root.getAttribute(id);
     if (!value) return null;
-    return { selector: `${match}[${id}="${CSS.escape(value)}"]`, path };
+    return { selector: `${match}[${id}="${CSS.escape(value)}"]`, path, type: typeOf(node) };
   }
 
   function resolve(key) {
     if (!key?.selector) return null;
     let node = document.querySelector(key.selector);
     for (const index of key.path) node = node && children(node)[index];
-    return node && isComponent(node) ? node : null;
+    return node && isComponent(node) && key.type === typeOf(node) ? node : null;
   }
 
   const label = node => NAMES[typeOf(node)] || "组件";
@@ -173,6 +196,6 @@
   }
 
   globalThis.__chatgptUIExportComponents = Object.freeze({
-    version: VERSION, ROOT, isComponent, isSourceIcon, isVisible, ladder, top, outer, inner, all, keyOf, resolve, label, title
+    version: VERSION, replies, composer, column, isComponent, isSourceIcon, isVisible, ladder, top, outer, inner, all, keyOf, resolve, label, title
   });
 })();

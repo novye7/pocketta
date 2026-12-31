@@ -34,6 +34,28 @@
     await new Promise(requestAnimationFrame);
     reply.insertAdjacentHTML("beforeend", card);
     check(targets() === "locks", "A card inserted after first paint");
+    const table = '<table style="width:200px"><tr><th>行星</th><th>公转</th></tr><tr><td>海王星</td><td>165 年</td></tr></table>';
+    const chart = '<svg width="220" height="100" viewBox="0 0 220 100"><title>距离</title><rect width="140" height="70" fill="green"/></svg>';
+    reply.removeAttribute("data-message-id");
+    reply.innerHTML = '<section data-new-type="table">' + table + '</section><figure>' + chart + '</figure>';
+    reply.querySelector("table").id = "planets";
+    reply.querySelector("svg").id = "distance";
+    check(targets() === "planets,distance" && C.top(reply.querySelector("td")) === byId("planets"),
+      "An id-less assistant reply keeps its semantic table and labelled chart");
+    check(!C.keyOf(byId("planets")), "Missing id never guesses a remount key");
+    for (const format of ["png", "svg"]) {
+      const { blob } = await globalThis.__chatgptUIExportRenderer.render(byId("distance"), { format });
+      check(format === "svg" ? (await blob.text()).includes('width="140"') : (await createImageBitmap(blob)).width === 440,
+        "Standalone chart exports as " + format);
+    }
+    reply.insertAdjacentHTML("beforeend", '<pre>' + table + '</pre><div contenteditable="true">' + table +
+      '</div><button>' + chart + '</button><figure><svg width="24" height="24"><path d="M0 0"/></svg></figure>' +
+      '<table style="width:200px;height:120px"><tr><td>Layout</td></tr></table>');
+    host.insertAdjacentHTML("beforeend", '<article data-message-role="user"><div data-dil-message-id="old">' +
+      card + table + chart + '</div></article><div>' + table + chart + '</div>');
+    check(targets() === "planets,distance" && !C.top(byId("locks")), "Exclude user uploads, code, inputs, icons, controls and layout tables");
+    reply.removeAttribute("data-message-author-role");
+    check(!targets() && !C.top(byId("planets")), "Unattributed content is never auto-selected");
     return checks;
   } finally {
     picker.close();

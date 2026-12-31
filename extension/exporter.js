@@ -19,7 +19,7 @@
    */
   async function render(source, { format = "png", scale = 2, surface = "page", text = "live", signal } = {}) {
     if (signal?.aborted) throw new DOMException("导出已取消", "AbortError");
-    if (!(source instanceof HTMLElement) || !source.isConnected) throw new Error("选中的组件已不存在，请重新选择。");
+    if (!(source instanceof HTMLElement || source instanceof SVGSVGElement) || !source.isConnected) throw new Error("选中的组件已不存在，请重新选择。");
     if (!["png", "svg"].includes(format)) throw new Error("不支持的导出格式。");
     if (format === "png" && ![1, 2, 3].includes(scale)) throw new Error("请选择 1×、2× 或 3× 清晰度。");
     if (!["page", "transparent"].includes(surface)) throw new Error("不支持的背景选项。");
