@@ -2,13 +2,18 @@ name: Extension checks
 
 on:
   push:
-    branches-ignore: [ci/compatibility]
   pull_request:
   workflow_call:
     inputs:
       runner:
         type: string
         default: ubuntu-24.04
+      retryable:
+        type: boolean
+        default: false
+    outputs:
+      tests:
+        value: ${{ jobs.check.outputs.tests }}
 
 permissions:
   contents: read
@@ -16,6 +21,10 @@ permissions:
 jobs:
   check:
     runs-on: ${{ inputs.runner || 'macos-15' }}
+    # An independent job verifies a first failure in the scheduled workflow.
+    continue-on-error: ${{ inputs.retryable || false }}
+    outputs:
+      tests: ${{ steps.tests.outcome }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -30,4 +39,5 @@ jobs:
       - run: agent-browser install
       - if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y fonts-noto-cjk
-      - run: npm run test:browser
+      - id: tests
+        run: npm run test:browser

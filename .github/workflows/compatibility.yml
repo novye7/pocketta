@@ -1,7 +1,5 @@
 name: Pocketta compatibility
 on:
-  push:
-    branches: [ci/compatibility]
   schedule:
     - cron: '17 1 * * *'
   workflow_dispatch:
@@ -21,10 +19,12 @@ jobs:
   offline:
     if: github.event_name != 'schedule' || vars.POCKETTA_MONITOR_ENABLED == 'true'
     uses: ./.github/workflows/check.yml
+    with:
+      retryable: true
 
   retry-offline:
     needs: offline
-    if: failure() && needs.offline.result == 'failure'
+    if: ${{ !cancelled() && needs.offline.result != 'skipped' && needs.offline.outputs.tests != 'success' }}
     uses: ./.github/workflows/check.yml
 
   live:
@@ -72,7 +72,7 @@ jobs:
           node-version: '24'
       - name: Summarize checks and maintain confirmed incidents
         env:
-          OFFLINE: ${{ needs.offline.result }}
+          OFFLINE: ${{ needs.offline.outputs.tests }}
           RETRY: ${{ needs.retry-offline.result }}
           LIVE: ${{ needs.live.result }}
           DEVELOPMENT: ${{ needs.live.outputs.development }}
