@@ -305,11 +305,11 @@
     await until(selected("fx-c"), "← returns to the wrapper");
     // This card holds something the SVG renderer cannot draw.
     ui("copy").click();
-    await until(() => !ui("notice-action").hidden && notice().includes("变换"), "SVG copy limit is reported");
+    await until(() => !ui("notice-action").hidden && notice().includes("外观"), "SVG copy limit is reported");
     assert(clipboard.length === 2 && ui("notice-action").textContent === "改用 PNG", "Failed clipboard items preserve the SVG fallback without copying");
     ui("download").click();
-    await until(() => !ui("notice-action").hidden && notice().includes("变换"), "SVG limit is reported");
-    assert(!notice().includes("PNG") && ui("notice-action").textContent === "改用 PNG", "An SVG limit is explained, with PNG one click away");
+    await until(() => !ui("notice-action").hidden && notice().includes("外观"), "SVG limit is reported");
+    assert(!/PNG|CSS|变换/.test(notice()) && ui("notice-action").textContent === "改用 PNG", "An SVG limit is explained, with PNG one click away");
     ui("notice-action").click();
     await exported("download", 6);
     assert(format() === "png" && downloads[3].name === "卡片 C.png", "That click switches to PNG and exports");
@@ -406,7 +406,7 @@
     try {
       globalThis.__chatgptUIExportOutline = { ...outline, glyph: () => outline.unavailable("彩色字形无法转曲") };
       ui("copy").click();
-      await until(() => notice().includes("彩色字形"), "outline limit is reported");
+      await until(() => notice().includes("彩色表情") && !/字形|转曲/.test(notice()), "outline limit is reported without typography jargon");
       assert(ui("notice-action").textContent === "改用可编辑文字" && clipboard.length === 3, "An outline limit offers editable SVG before copying");
     } finally {
       globalThis.__chatgptUIExportOutline = outline;
@@ -416,6 +416,36 @@
     assert(format() === "svg" && (await clipboard.at(-1).blob.text()).includes("<text") && !notice(),
       "The retry keeps SVG and completes the original clipboard action");
     key("p");
+
+    // A decoded image can stay visible after access to the source is lost.
+    const photo = new Image(120, 60);
+    photo.src = URL.createObjectURL(new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"><rect width="120" height="60"/></svg>'], { type: "image/svg+xml" }));
+    $("fx-a").append(photo);
+    await photo.decode();
+    URL.revokeObjectURL(photo.src);
+    for (const action of ["copy", "download"]) {
+      ui(action).click();
+      await until(() => notice().includes("截图"), "blocked image guidance for " + action);
+      assert(notice().includes("图片") && !/跨域|嵌入|权限|缩小/.test(notice()) && ui("notice-action").hidden,
+        action + " offers a manual screenshot without guessing why the image was blocked");
+    }
+    photo.remove();
+    const chart = document.createElement("canvas");
+    $("fx-a").append(chart);
+    ui("download").click();
+    await until(() => notice().includes("这部分内容"), "embedded chart guidance");
+    assert(notice().includes("截图") && !/Canvas|iframe|Shadow DOM/.test(notice()), "Embedded content uses plain language");
+    chart.remove();
+    const renderer = globalThis.__chatgptUIExportRenderer;
+    try {
+      globalThis.__chatgptUIExportRenderer = { render: async () => { throw new TypeError("globalThis.example is not a function"); } };
+      ui("download").click();
+      await until(() => notice().includes("刷新页面"), "unexpected error guidance");
+      assert(!notice().includes("globalThis") && ui("notice-action").hidden, "Internal exceptions stay out of notices");
+    } finally {
+      globalThis.__chatgptUIExportRenderer = renderer;
+    }
+    assert(downloads.length + clipboard.length === 11, "Failed exports never copy or save an incomplete selection");
     picker.close();
     await wait(250);
     picker.toggle();

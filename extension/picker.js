@@ -24,6 +24,35 @@
   const GLIDE = 300;
   const SEEK_BUDGET = 10_000;
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+  const screenshotTip = /^Mac/.test(navigator.platform) ? "按 Esc 退出，再按 Shift + Command + 4 截图。"
+    : /^Win/.test(navigator.platform) ? "按 Esc 退出，再按 Win + Shift + S 截图。"
+    : "请先退出选取，再用系统截图保存。";
+
+  // Keep diagnostics in the renderer. Only show instructions we wrote for the
+  // picker, never exception text from the browser, a page or a stale script.
+  function exportHint(error) {
+    const reason = typeof error?.message === "string" ? error.message : "";
+    if (error?.fallback === "live") {
+      return /彩色/.test(reason) ? "彩色表情或文字无法保留原样。" : "部分文字无法保留原样。";
+    }
+    if (error?.fallback === "png") {
+      if (/位图/.test(reason)) return "选区里有图片无法保存为 SVG。";
+      if (/文字过多|节点过多|图片过大/.test(reason)) return "选区内容太多，无法完整保存为 SVG。";
+      if (/文字|标签/.test(reason)) return "保存为 SVG 可能会丢失部分文字。";
+      return "保存为 SVG 可能会改变这部分的外观。";
+    }
+    if (/图片尚未加载/.test(reason)) return "图片还没加载好，请稍后再试。";
+    if (/无法嵌入组件中的图片|跨域资源|图片地址/.test(reason)) return "图片无法直接导出。" + screenshotTip;
+    if (/Shadow DOM|Canvas|iframe/.test(reason)) return "这部分内容无法导出。" + screenshotTip;
+    if (/SVG 图标|SVG 图集/.test(reason)) return "有个图标无法保存。" + screenshotTip;
+    if (/剪贴板/.test(reason)) return "复制失败，请点一下页面再试，或改用下载。";
+    if (/图片过大|PNG 生成失败/.test(reason)) return "请把清晰度调到 1×，或缩小选取范围再试。";
+    if (/选取内容过多|无法创建图片|无法渲染/.test(reason)) return "无法保存整个选区，请缩小范围再试。";
+    if (/超时/.test(reason)) return "导出用时过长，请稍后再试，或缩小选取范围。";
+    if (/已不存在|没有可导出的尺寸/.test(reason)) return "选中的内容已不在页面上，请重新选择。";
+    return "导出失败，请刷新页面后重试。";
+  }
+
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const storage = typeof chrome !== "undefined" && chrome.storage?.local ? chrome.storage.local : null;
   const settings = { format: "png", scale: 2, transparent: false, outlined: false, hinted: 0 };
@@ -186,7 +215,7 @@
         <button id="next" class="icon" aria-label="下一个组件" data-tip="下一个组件" data-key="↓">${icons.down}</button>
         <span class="lead feedback">${icons.info}<span id="lead" role="status"></span><button class="feedback-action" id="return-selection" hidden>返回组件</button></span>
         <i class="sep t"></i>
-        ${segment("format", "导出格式", [["png", "PNG", "PNG 图片", "P"], ["svg", "SVG", "SVG 矢量图", "S"]], " t")}
+        ${segment("format", "导出格式", [["png", "PNG", "PNG 图片，适合直接粘贴", "P"], ["svg", "SVG", "SVG 图形，放大也清晰", "S"]], " t")}
         <button id="more" class="icon t" aria-label="导出选项" aria-expanded="false" data-tip="选项">${icons.options}</button>
         <i class="sep t"></i>
         <button id="copy" class="t" data-tip="" data-key=""><span class="glyph">${icons.copy}</span><span class="label">复制</span></button>
@@ -198,7 +227,7 @@
         <div class="options">
           <span class="opt" id="background-option"><span class="name">背景</span>${segment("surface", "背景", [["page", "页面底色"], ["transparent", "透明"]])}</span>
           <span class="opt" data-for="png"><span class="name">清晰度</span>${segment("scale", "清晰度", [["1", "1×"], ["2", "2×"], ["3", "3×"]])}</span>
-          <span class="opt" data-for="svg"><span class="name">文字</span>${segment("text", "文字", [["live", "可编辑", "文件小、可编辑，但其他软件可能替换字体。"], ["outline", "转为轮廓", "外观保持不变，但文字不能再编辑。"]])}</span>
+          <span class="opt" data-for="svg"><span class="name">文字</span>${segment("text", "文字", [["live", "可编辑", "可以修改文字，换设备后字体可能不同。"], ["outline", "转为轮廓", "把文字变成图形，保留字样，但不能再编辑文字。"]])}</span>
           <span class="dimensions"><output id="size" aria-label="导出尺寸，单位像素"></output><span class="unit" aria-hidden="true">px</span></span>
         </div>
       </div></div></div>
@@ -427,7 +456,7 @@
       syncSegment("scale", settings.scale);
       syncSegment("text", settings.outlined ? "outline" : "live");
       syncSegment("surface", settings.transparent ? "transparent" : "page");
-      $("copy").dataset.tip = settings.format === "png" ? "复制图片" : "复制 SVG 代码";
+      $("copy").dataset.tip = settings.format === "png" ? "复制图片" : "复制 SVG 代码，粘贴图片请选 PNG";
       $("copy").dataset.key = mac ? "⌘C" : "Ctrl+C";
       syncSize();
       if (tipTarget) showTip(tipTarget);
@@ -785,17 +814,17 @@
           announce(message);
         }
       } catch (error) {
-        if (closed || error.name === "AbortError") return;
+        if (closed || error?.name === "AbortError") return;
         setState(kind, "idle");
         replay(bar, "data-shake");
-        const message = error.message || "导出失败，请重试。";
-        if (error.fallback === "live") {
+        const message = exportHint(error);
+        if (error?.fallback === "live") {
           notice(message, {
             kind: "error", action: "改用可编辑文字",
             run: () => { settings.outlined = false; sync(); save(); run(kind); }
           });
-        } else if (error.fallback === "png") {
-          notice(message.replace(/[，,]?\s*请使用 PNG。?$/, "。"), {
+        } else if (error?.fallback === "png") {
+          notice(message, {
             kind: "error", action: "改用 PNG",
             run: () => { setFormat("png"); run(kind); }
           });
