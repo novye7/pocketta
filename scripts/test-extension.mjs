@@ -34,7 +34,8 @@ export async function testExtension(root, run, session) {
       // Keep the document (and the isolated content script's event listeners).
       call(["eval", `document.body.innerHTML = '<div data-message-role="assistant" id="reply"><div data-d-component="box" style="margin:150px;width:300px;height:120px;background:salmon">Pocketta</div></div>'`]);
       const chip = 'document.querySelector("#pocketta-hover")?.shadowRoot.querySelector("button[data-on]")';
-      call(["wait", "--fn", `(document.querySelector("[data-d-component]").dispatchEvent(new PointerEvent("pointermove", {bubbles:true})), Boolean(${chip}))`]);
+      const hover = 'document.querySelector("[data-d-component]").dispatchEvent(new PointerEvent("pointermove", {bubbles:true}))';
+      call(["wait", "--fn", `(${hover}, Boolean(${chip}))`]);
       if (update) {
         copyFileSync(join(root, "extension", "components.js"), join(unpacked, "components.js"));
         call(["eval", `(async () => {
@@ -48,7 +49,14 @@ export async function testExtension(root, run, session) {
           document.querySelector("[data-d-component]").append(chart, source);
         })()`]);
       }
-      call(["eval", `${chip}.click()`]);
+      // A pointerleave from the window manager can dismiss the chip between
+      // two CLI commands. Reacquire it and click in the same event loop turn.
+      call(["wait", "--fn", `(() => {
+        const button = ${chip};
+        if (!button) { ${hover}; return false; }
+        button.click();
+        return true;
+      })()`]);
       call(["wait", "--fn", 'document.querySelector("#pocketta")?.shadowRoot.querySelector("#frame[data-on]") != null']);
       for (const format of ["png", "svg"]) {
         call(["press", format[0]]);
@@ -67,6 +75,27 @@ export async function testExtension(root, run, session) {
           assert.match(bytes.toString(), /<text[^>]*>Pocketta<\/text>/);
           if (update) assert.match(bytes.toString(), /<circle\b/);
         }
+      }
+      if (directory === ".") {
+        const ui = 'document.getElementById("pocketta").shadowRoot';
+        call(["press", "m"]);
+        call(["eval", `document.body.innerHTML = '<main style="margin:150px"><section style="padding:24px;background:#def"><div style="width:220px;height:90px">Selected</div><p>Outside</p></section></main>'`]);
+        call(["wait", "--fn", `${ui}.querySelector("#bar[data-manual][data-idle]") !== null`]);
+        call(["eval", `${ui}.getElementById("idle-check").click()`]);
+        call(["wait", "--fn", `${ui}.querySelector("#notice[data-kind=check]") !== null`]);
+        const message = call(["eval", `${ui}.getElementById("notice-text").textContent`]);
+        assert.match(message, /未找到回答.*PNG 正常.*SVG 正常/s);
+        assert.doesNotMatch(message, /Selected|Outside/);
+        call(["click", "main section div"]);
+        call(["wait", "--fn", `${ui}.querySelector("#frame[data-on]") !== null`]);
+        call(["press", "s"]);
+        call(["press", "Enter"]);
+        const path = join(downloads, "Selected.svg");
+        for (let i = 0; i < 100 && !existsSync(path); i++) await wait(100);
+        const svg = readFileSync(path, "utf8");
+        assert.match(svg, />Selected<\/text>/);
+        assert.doesNotMatch(svg, /Outside/);
+        console.log("extension: local self-check and manual SVG export without ChatGPT markers");
       }
       console.log(`extension (${directory}): loaded, selected, downloaded PNG and SVG`);
     } finally {
