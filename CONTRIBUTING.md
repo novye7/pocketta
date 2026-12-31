@@ -2,7 +2,9 @@
 
 ## 运行与检查
 
-扩展直接从 `extension/` 加载。修改代码后，在扩展管理页点击重新加载，然后刷新用于验证的对话页。
+仓库根目录和 `extension/` 均可直接加载，开发时任选一个。修改代码后，在扩展管理页点击重新加载，然后刷新用于验证的对话页。
+
+分发时只打包 `extension/` 内的文件。清单以 `extension/manifest.json` 为准。修改后运行 `node scripts/root-manifest.mjs` 同步仓库根目录的清单，两份一起提交。`npm run check` 会检查它们是否一致。
 
 静态检查只需要 Node.js 和 npm。浏览器回归另外使用 agent-browser 及其 Chromium。以下组合已在 macOS、Node.js 24.x 上验证。
 
@@ -22,6 +24,9 @@ npm run test:browser
 | `picker` | 悬停入口、选区层级、键盘、复制和下载、离屏返回和对话虚拟滚动 |
 | `layout` | 窄屏布局、选项开合、导出尺寸变化 |
 | `fidelity` | 浏览器绘制的 DOM 截图与导出 SVG 在 1×、2× 下的逐组件对照 |
+| `extension` | 用独立 Chrome 会话分别加载仓库根目录和 `extension/`，经悬浮按钮启动后台脚本，检查下载的 PNG 尺寸和 SVG 文字 |
+
+`picker` 使用浏览器的 `ClipboardItem`，模拟系统剪贴板的写入接口。它能验证写入时机、数据类型和内容，无法验证系统授权或粘贴目标的兼容性。
 
 视觉回归将参考截图、差异图和 JSON 报告写入本地 `.scratchpad/`。修复绘制偏差时，请用最小组件复现，并用浏览器原始截图作为参照。
 

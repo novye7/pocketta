@@ -7,11 +7,14 @@
   // (`data-d-component`). Paragraphs, headings, lists and quotes are nodes of
   // that same tree, so this module decides what counts as a UI component:
   // everything that is not prose, an inline part, or a piece of a table.
-  const ROOT = "[data-dil-message-id]";
+  // Shared conversations can mount several DIL sections in an assistant
+  // turn. Use the turn's id, independent of section labels and CSS classes.
+  const TURN = '[data-message-role="assistant"][id]';
+  const ROOT = `[data-dil-message-id], ${TURN}`;
   const NODES = "[data-d-component], table";
   const PROSE_TYPES = new Set([
     "text", "title", "caption", "blockquote", "list", "list-item", "divider", "math", "code", "icon",
-    "popover-trigger", "link", "table-row", "table-cell"
+    "popover-trigger", "link", "table-section", "table-row", "table-cell", "spacer", "favicon"
   ]);
   const PROSE_TAGS = new Set([
     "p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "blockquote", "hr", "pre", "code", "span", "a",
@@ -29,7 +32,7 @@
     // A table component is a full-bleed scrolling frame; the table inside it is
     // the part worth exporting, so the table element stands for the component.
     if (node.localName === "table") {
-      return !type && node.parentElement?.closest("[data-d-component]")?.getAttribute("data-d-component") === "table";
+      return type === "table" || (!type && node.parentElement?.closest("[data-d-component]")?.getAttribute("data-d-component") === "table");
     }
     if (node instanceof HTMLImageElement && type === "svg") return true;
     if (!type || PROSE_TYPES.has(type) || PROSE_TAGS.has(node.localName)) return false;
@@ -52,8 +55,7 @@
   }
 
   // The component that directly contains a node, if any.
-  function parent(node) {
-    const root = node.closest(ROOT);
+  function parent(node, root = node.closest(ROOT)) {
     for (let current = node.parentElement; current && current !== root; current = current.parentElement) {
       if (isComponent(current)) return current;
     }
@@ -63,7 +65,10 @@
   // The components directly inside a component, or inside a response root.
   function children(scope) {
     const owner = scope.matches(ROOT) ? null : scope;
-    return [...scope.querySelectorAll(NODES)].filter(node => isComponent(node) && parent(node) === owner);
+    // A legacy message root nested in a turn owns its components exclusively.
+    const root = scope.closest(ROOT);
+    return [...scope.querySelectorAll(NODES)].filter(node =>
+      isComponent(node) && node.closest(ROOT) === root && parent(node, root) === owner);
   }
 
   // A wrapper that covers the same box as its content is one level, not two:
@@ -111,11 +116,9 @@
 
   /** Every whole component that is currently in the document, in order. */
   function all() {
-    const result = [];
-    for (const root of document.querySelectorAll(ROOT)) {
-      for (const node of children(root)) if (isVisible(node)) result.push(node);
-    }
-    return result;
+    // One query keeps document order even when the two root types overlap.
+    return [...document.querySelectorAll(`:is(${ROOT}) :is(${NODES})`)]
+      .filter(node => isComponent(node) && !parent(node) && isVisible(node));
   }
 
   // ChatGPT unmounts turns that scroll far away and may re-render a reply, so a
@@ -127,12 +130,15 @@
     for (let current = node; current; current = parent(current)) {
       path.unshift(children(parent(current) || root).indexOf(current));
     }
-    return { message: root.getAttribute("data-dil-message-id"), path };
+    const message = root.getAttribute("data-dil-message-id");
+    return message ? { message, path } : { message: root.id, turn: true, path };
   }
 
   function resolve(key) {
     if (!key?.message) return null;
-    let node = document.querySelector(`[data-dil-message-id="${CSS.escape(key.message)}"]`);
+    let node = key.turn ? document.getElementById(key.message)
+      : document.querySelector(`[data-dil-message-id="${CSS.escape(key.message)}"]`);
+    if (key.turn && !node?.matches(TURN)) return null;
     for (const index of key.path) node = node && children(node)[index];
     return node && isComponent(node) ? node : null;
   }

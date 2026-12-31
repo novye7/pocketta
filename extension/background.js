@@ -1,7 +1,10 @@
 "use strict";
 // The hover button is a content script; the picker is injected on first use.
-const HOVER = ["components.js", "hover.js"];
+const HOVER = chrome.runtime.getManifest().content_scripts[0].js;
 const PICKER = ["color.js", "capture.js", "outline.js", "vector-source.js", "native-svg.js", "raster.js", "exporter.js", "picker.js"];
+// executeScript resolves from the loaded directory. The modules always sit
+// next to this worker, whether Chrome loaded the repository or extension/.
+const FILES = [...HOVER, ...PICKER.map(file => new URL(file, self.location.href).pathname.slice(1))];
 const SITE = "https://chatgpt.com/*";
 const TITLE = "Pocketta";
 
@@ -9,7 +12,7 @@ async function start(tab) {
   try {
     if (!tab?.id || !tab.url || new URL(tab.url).origin !== "https://chatgpt.com") throw new Error("请先打开 chatgpt.com 的对话页面。");
     // The hover files go along, for a tab that was open before the extension was loaded.
-    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: [...HOVER, ...PICKER] });
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: FILES });
     await chrome.action.setBadgeText({ tabId: tab.id, text: "" });
     await chrome.action.setTitle({ tabId: tab.id, title: TITLE });
   } catch (error) {

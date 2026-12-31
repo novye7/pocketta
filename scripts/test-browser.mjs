@@ -2,19 +2,21 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { testExtension } from "./test-extension.mjs";
 
 // Requires the agent-browser CLI and its Chromium installation; no npm packages.
 const root = fileURLToPath(new URL("../", import.meta.url));
 const names = process.argv.slice(2);
-const tests = names.length ? names : ["renderer", "picker", "layout", "fidelity"];
-if (tests.some(name => !["renderer", "picker", "layout", "fidelity"].includes(name))) throw new Error("Use renderer, picker, layout or fidelity.");
+const groups = ["renderer", "picker", "layout", "fidelity", "extension"];
+const tests = names.length ? names : groups;
+if (tests.some(name => !groups.includes(name))) throw new Error("Use " + groups.join(", "));
 const session = execFileSync("agent-browser", ["session", "id", "--scope", "worktree", "--prefix", "uikit-regression"], { cwd: root, encoding: "utf8" }).trim();
-const call = (args, input) => execFileSync("agent-browser", ["--session", session, ...args], {
-  cwd: root, input, encoding: "utf8", maxBuffer: 4 * 1024 * 1024, timeout: 120_000,
+const call = (args, input, env = process.env, name = session) => execFileSync("agent-browser", ["--session", name, ...args], {
+  cwd: root, input, env, encoding: "utf8", maxBuffer: 4 * 1024 * 1024, timeout: 120_000,
   stdio: ["pipe", "pipe", "pipe"]
 });
 const evaluate = code => call(["eval", "--stdin"], code);
-try {
+function fixtures(tests) {
   call(["open"]);
   // Intercept before navigation, so fixtures never fetch a real conversation.
   call(["network", "route", "https://chatgpt.com/ui-export-test", "--body", "{}"]);
@@ -51,9 +53,14 @@ try {
     const checks = JSON.parse(evaluate(readFileSync(new URL(`../tests/${name}.browser.js`, import.meta.url), "utf8")));
     console.log(`${name}: ${checks.length} checks passed`);
   }
+}
+try {
+  const ordinary = tests.filter(name => name !== "extension");
+  if (ordinary.length) {
+    try { fixtures(ordinary); } finally { call(["close"]); }
+  }
+  if (tests.includes("extension")) await testExtension(root, call, session);
 } catch (error) {
   console.error(error.stderr?.trim() || error.message);
   process.exitCode = 1;
-} finally {
-  try { call(["close"]); } catch (error) { console.error(error.message); process.exitCode = 1; }
 }

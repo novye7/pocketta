@@ -30,15 +30,19 @@
   // ---- stand-ins for what a plain page lacks --------------------------------
   const downloads = [];
   const clipboard = [];
+  let writeCalls = 0;
   const original = {
     chrome: globalThis.chrome, click: HTMLAnchorElement.prototype.click,
-    write: navigator.clipboard?.write, writeText: navigator.clipboard?.writeText
+    write: navigator.clipboard?.write
   };
   globalThis.chrome = { ...(globalThis.chrome || {}), runtime: { ...(globalThis.chrome?.runtime || {}), id: "test", sendMessage: async () => true } };
   HTMLAnchorElement.prototype.click = function () { downloads.push({ name: this.download, href: this.href }); };
   if (navigator.clipboard) {
-    navigator.clipboard.write = async items => { clipboard.push({ types: items.flatMap(item => item.types) }); };
-    navigator.clipboard.writeText = async text => { clipboard.push({ text }); };
+    navigator.clipboard.write = async ([item]) => {
+      writeCalls++;
+      const blob = await item.getType(item.types[0]);
+      clipboard.push({ types: item.types, blob });
+    };
   }
 
   // ---- fixture ---------------------------------------------------------------
@@ -133,6 +137,25 @@
     assert(C.inner($("fx-a")).map(node => node.id).join() === "fx-a-0,fx-a-1" && C.outer($("fx-a-0")) === $("fx-a") && C.outer($("fx-a")) === null, "Parts and wholes are linked in both directions");
     assert(C.resolve(C.keyOf($("fx-a-1"))) === $("fx-a-1") && C.title($("fx-a")) === "卡片 A" && C.label($("fx-b")) === "表格", "Components can be found again, named and described");
 
+    const transcript = document.createElement("ol");
+    transcript.innerHTML = `
+      <li data-message-role="user" id="question">${card("fx-user", "Prompt", [])}</li>
+      <li data-message-role="assistant" id="123-reply">
+        <section aria-label="DIL content">${prose("Text")}${card("fx-role", "Reply", ["Detail"])}</section>
+        <div data-d-component="spacer" style="height:60px"></div>
+        <div data-dil-message-id="nested">${table("fx-nested")}</div>
+        <section><table id="fx-direct" data-d-component="table" style="width:200px;height:50px"><tbody data-d-component="table-section"><tr><td>Row</td></tr></tbody></table></section>
+      </li>`;
+    host.append(transcript);
+    assert(C.all().map(node => node.id).join() === "fx-a,fx-b,fx-role,fx-nested,fx-direct" &&
+      !C.top($("fx-user")) && C.top($("fx-direct").querySelector("td")) === $("fx-direct"),
+      "Assistant turns include typed tables, skip user content and spacers, and count nested DIL messages once");
+    const turnKey = C.keyOf($("fx-role-0"));
+    transcript.innerHTML = transcript.innerHTML;
+    assert(C.resolve(turnKey) === $("fx-role-0") && C.top($("fx-role-0")) === $("fx-role"),
+      "A shared conversation retains the selected part when its assistant turn remounts");
+    transcript.remove();
+
     // ---- hover button --------------------------------------------------------
     move(host.querySelector("p"));
     await wait(300);
@@ -206,12 +229,14 @@
     const svg = await (await fetch(downloads[1].href)).text();
     assert(downloads[1].name === "卡片 A.svg" && svg.startsWith("<?xml") && svg.includes("<text"), "SVG downloads as a vector file with live text");
     key("c", { metaKey: true });
+    assert(writeCalls === 1, "SVG clipboard write starts in the key handler before rendering finishes");
     await exported("copy", 3);
-    assert(clipboard[0].text?.startsWith("<?xml") && ui("copy").textContent.includes("已复制"), "Copying SVG puts its code on the clipboard");
+    assert(clipboard[0].types.join() === "text/plain" && (await clipboard[0].blob.text()) === svg && ui("copy").textContent.includes("已复制"), "Copying SVG puts its code on the clipboard");
     key("p");
     key("c");
+    assert(writeCalls === 2, "PNG clipboard write starts in the key handler before rendering finishes");
     await exported("copy", 4);
-    assert(clipboard[1].types?.join() === "image/png", "Copying PNG puts an image on the clipboard");
+    assert(clipboard[1].types.join() === "image/png" && clipboard[1].blob.size > 500, "Copying PNG puts an image on the clipboard");
 
     // ---- options -------------------------------------------------------------
     const rowTop = () => Math.round(ui("bar").querySelector(".row").getBoundingClientRect().top);
@@ -266,6 +291,9 @@
     key("ArrowLeft");
     await until(selected("fx-c"), "← returns to the wrapper");
     // This card holds something the SVG renderer cannot draw.
+    ui("copy").click();
+    await until(() => !ui("notice-action").hidden && notice().includes("变换"), "SVG copy limit is reported");
+    assert(clipboard.length === 2 && ui("notice-action").textContent === "改用 PNG", "Failed clipboard items preserve the SVG fallback without copying");
     ui("download").click();
     await until(() => !ui("notice-action").hidden && notice().includes("变换"), "SVG limit is reported");
     assert(!notice().includes("PNG") && ui("notice-action").textContent === "改用 PNG", "An SVG limit is explained, with PNG one click away");
@@ -358,7 +386,6 @@
     HTMLAnchorElement.prototype.click = original.click;
     if (navigator.clipboard) {
       navigator.clipboard.write = original.write;
-      navigator.clipboard.writeText = original.writeText;
     }
   }
 })();

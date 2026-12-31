@@ -294,7 +294,7 @@
     };
     const keyText = node => {
       const key = Components.keyOf(node);
-      return key ? `${key.message}/${key.path.join(".")}` : "";
+      return key ? `${key.turn ? "turn" : "dil"}/${key.message}/${key.path.join(".")}` : "";
     };
 
     // The selection, found again if ChatGPT re-rendered it.
@@ -743,11 +743,18 @@
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     }
 
-    async function copy(result) {
+    async function copy(rendering, format) {
+      // Reserve the clipboard write during the click/keypress. Asset loading
+      // and large renders can outlast the browser's transient user activation.
+      const type = format === "svg" ? "text/plain" : "image/png";
+      const content = rendering.then(({ blob }) => format === "svg" ? new Blob([blob], { type }) : blob);
       try {
-        if (result.format === "svg") await navigator.clipboard.writeText(await result.blob.text());
-        else await navigator.clipboard.write([new ClipboardItem({ "image/png": result.blob })]);
+        const item = new ClipboardItem({ [type]: content });
+        await Promise.all([content, navigator.clipboard.write([item])]);
       } catch {
+        // A rejected item may surface as a generic clipboard error. Keep
+        // the renderer's original error, including the "use PNG" action.
+        await content;
         throw new Error("无法写入剪贴板。请点击一下页面后重试，或改用下载。");
       }
     }
@@ -760,13 +767,15 @@
       setState(kind, "busy");
       clearNotice();
       try {
-        const result = await globalThis.__chatgptUIExportRenderer.render(node, {
+        const rendering = globalThis.__chatgptUIExportRenderer.render(node, {
           format: settings.format, scale: settings.scale, surface: settings.transparent ? "transparent" : "page",
           text: settings.outlined ? "outline" : "live", signal: controller.signal
         });
-        if (closed) return;
-        if (kind === "copy") await copy(result);
-        else download(result, node);
+        if (kind === "copy") await copy(rendering, settings.format);
+        else {
+          const result = await rendering;
+          if (!closed) download(result, node);
+        }
         if (closed) return;
         replay(frame, "data-flash");
         setState(kind, "done");
