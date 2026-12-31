@@ -46,6 +46,19 @@
 
       card.innerHTML = '<ol start="3"><li>First</li><li>Next</li><li>End</li></ol>';
       check((await parse(mode)).labels.join("") === "3.First4.Next5.End", mode + " ordered steps retain their start and order");
+      card.innerHTML = '<ol style="margin:0"><li style="padding-top:3px">First<i></i></li>' +
+        '<li style="line-height:25px">Next<i></i></li></ol>';
+      // The empty inline blocks mark the actual first-line baselines. A one-pixel
+      // drift in a small list number can pass a whole-image difference check.
+      const references = [...card.querySelectorAll("i")];
+      for (const marker of references) marker.style.display = "inline-block";
+      const top = card.getBoundingClientRect().top;
+      const baselines = references.map(marker => marker.getBoundingClientRect().top - top);
+      const ordered = await parse(mode);
+      const lines = [...ordered.xml.querySelectorAll(mode === "live" ? "text" : "g[aria-label] > use:first-child")];
+      check(lines.length === 4 && lines.every((line, i) =>
+        Math.abs(Number(line.getAttribute("y")) - baselines[Math.floor(i / 2)]) <= 0.5),
+        mode + " marker and label align with each line across different line heights");
       card.innerHTML = '<ol reversed><li>A</li><li hidden>Hidden</li><li value="8">B</li><li>C</li></ol>';
       check((await parse(mode)).labels.join("") === "3.A8.B7.C", mode + " reversed list respects hidden rows and value resets");
       card.innerHTML = '<div style="width:130px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">Title 2026, long subject, SECRET</div>';

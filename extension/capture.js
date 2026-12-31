@@ -20,7 +20,7 @@
     "white-space", "word-break", "overflow-wrap", "direction", "writing-mode", "tab-size",
     "transform", "filter", "backdrop-filter", "mix-blend-mode", "object-fit", "object-position", "z-index", "color-scheme",
     "accent-color", "caret-color", "list-style-type", "list-style-position", "order",
-    "clip-path", "mask-image", "text-overflow", "padding-left", "padding-right", "isolation", "contain"
+    "clip-path", "mask-image", "text-overflow", "padding-left", "padding-right", "padding-top", "isolation", "contain"
   ];
   const SKIP_TAGS = new Set(["script", "style", "link", "meta", "base", "template", "source", "option", "title", "desc", "noscript"]);
   const UNSUPPORTED_TAGS = new Set(["canvas", "iframe", "audio", "video", "object", "embed"]);

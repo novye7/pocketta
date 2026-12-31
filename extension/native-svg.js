@@ -293,17 +293,33 @@
     }
 
     // ---- text ----
-    const metricsContext = document.createElementNS("http://www.w3.org/1999/xhtml", "canvas").getContext("2d");
+    // Canvas font bounds and inline layout can round differently, especially
+    // at high device scales. A zero-height inline block sits on the browser's
+    // baseline. Measure it once per font and line height, outside the card.
     const metricsCache = new Map();
-    function fontMetrics(style, sample) {
-      const key = `${style["font-style"]} ${style["font-weight"]} ${style["font-size"]} ${style["font-family"]}`;
+    function fontMetrics(style) {
+      const key = `${style["font-style"]} ${style["font-weight"]} ${style["font-size"]}/${style["line-height"]} ${style["font-family"]}`;
       if (!metricsCache.has(key)) {
-        metricsContext.font = key;
-        const measured = metricsContext.measureText(sample || "Hg");
-        metricsCache.set(key, {
-          ascent: measured.fontBoundingBoxAscent ?? px(style["font-size"]) * 0.8,
-          descent: measured.fontBoundingBoxDescent ?? px(style["font-size"]) * 0.2
-        });
+        const host = document.createElement("div");
+        host.style.cssText = "all:initial;position:fixed;inset:0 auto auto 0;width:0;height:0;contain:strict;visibility:hidden;pointer-events:none";
+        const line = document.createElement("div");
+        line.style.font = key;
+        line.style.whiteSpace = "nowrap";
+        const marker = document.createElement("span");
+        marker.style.display = "inline-block";
+        line.append("Hg", marker);
+        host.attachShadow({ mode: "closed" }).append(line);
+        document.documentElement.append(host);
+        try {
+          const range = document.createRange();
+          range.selectNodeContents(line.firstChild);
+          const baseline = marker.getBoundingClientRect().top;
+          const box = range.getBoundingClientRect();
+          if (!box.height) throw svgError("无法确定文字的位置", "svg-text");
+          metricsCache.set(key, { descent: box.bottom - baseline, offset: baseline - line.getBoundingClientRect().top });
+        } finally {
+          host.remove();
+        }
       }
       return metricsCache.get(key);
     }
@@ -364,19 +380,11 @@
     function textNode(record, parent, decoration) {
       const style = record.style;
       if (!record.runs.length) return;
-      const lineHeight = style["line-height"] === "normal" ? null : px(style["line-height"]);
-      const metrics = fontMetrics(style, record.text);
-      const contentHeight = metrics.ascent + metrics.descent;
-      const halfLeading = lineHeight === null ? 0 : Math.max(0, (lineHeight - contentHeight) / 2);
+      const metrics = fontMetrics(style);
       const transform = style["text-transform"];
       const attribute = family => ({ "font-family": family, "font-size": px(style["font-size"]), "font-weight": style["font-weight"], "font-style": style["font-style"] });
       for (const line of textLines(record.runs)) {
-        const tallest = line.runs.reduce((value, run) => Math.max(value, run.height), 0);
-        const isLineBox = lineHeight !== null && Math.abs(tallest - lineHeight) < 1;
-        // The range rect can be the line box (which includes half-leading) or the
-        // text content box, depending on the engine, so the baseline is derived
-        // from whichever one it is.
-        const baseline = line.runs[0].baseline - metrics.descent - (isLineBox ? halfLeading : 0);
+        const baseline = line.runs[0].baseline - metrics.descent;
         if (decoration) decorate(line, baseline, decoration, parent);
         let text = line.runs.map(run => run.text).join("");
         if (transform === "uppercase") text = text.toUpperCase();
@@ -512,10 +520,10 @@
       const rtl = style.direction === "rtl";
       const cy = y + (px(style["line-height"]) || size * 1.2) / 2;
       if (text) {
-        // Marker glyphs have no Range. Use the first line's centre and the
-        // measured advance of the complete marker, including its trailing gap.
-        const metrics = fontMetrics(font, text);
-        const baseline = cy + (metrics.ascent + metrics.descent) / 2;
+        // Marker glyphs have no Range. Reconstruct the first line's range
+        // bottom so the number and its label use exactly the same baseline.
+        const metrics = fontMetrics(font);
+        const baseline = y + px(style["border-top-width"]) + px(style["padding-top"]) + metrics.offset + metrics.descent;
         const left = inside ? x + px(style["padding-left"]) : x - width;
         const runs = [{ text, baseline, height: 0, width, x: left }];
         return textNode({ style: font, text, runs }, group);
