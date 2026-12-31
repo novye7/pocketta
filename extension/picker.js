@@ -897,7 +897,9 @@
       const title = text.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").replace(/^[\s.]+/, "");
       // Keep surrogate pairs intact and avoid reserved Windows device names.
       const base = Array.from(title).slice(0, 40).join("").replace(/[\s.]+$/, "") || "chatgpt-ui";
-      const reserved = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(base);
+      // Windows treats superscript 1, 2 and 3 as device numbers too,
+      // including when the title already contains a file extension.
+      const reserved = /^(con|prn|aux|nul|(?:com|lpt)[1-9¹²³]) *(\.|$)/i.test(base);
       return `${reserved ? "_" : ""}${base}.${extension}`;
     }
 
@@ -1139,8 +1141,21 @@
     const inside = event => event.composedPath().includes(host);
     const onScrollbar = event => {
       const node = event.target;
-      if (!(node instanceof Element) || node.scrollHeight <= node.clientHeight + 1) return false;
-      return event.clientX >= node.getBoundingClientRect().right - 18;
+      if (!(node instanceof HTMLElement)) return false;
+      if (node === document.scrollingElement) return event.clientX >= node.clientWidth || event.clientY >= node.clientHeight;
+      if (node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight) return false;
+      // clientLeft includes a left-side scrollbar in RTL layouts. Use the
+      // measured client box, keeping the element's border selectable.
+      const rect = node.getBoundingClientRect();
+      const x = (event.clientX - rect.left) * node.offsetWidth / rect.width;
+      const y = (event.clientY - rect.top) * node.offsetHeight / rect.height;
+      const style = getComputedStyle(node);
+      const vertical = ["auto", "scroll"].includes(style.overflowY) &&
+        x >= parseFloat(style.borderLeftWidth) && x < node.offsetWidth - parseFloat(style.borderRightWidth) &&
+        (x < node.clientLeft || x >= node.clientLeft + node.clientWidth);
+      const horizontal = ["auto", "scroll"].includes(style.overflowX) &&
+        y >= node.clientTop + node.clientHeight && y < node.offsetHeight - parseFloat(style.borderBottomWidth);
+      return vertical || horizontal;
     };
 
     document.addEventListener("pointermove", event => {
@@ -1161,11 +1176,11 @@
     // anywhere else ends the session and is left for the page to handle.
     for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "dblclick"]) {
       document.addEventListener(type, event => {
-        if (event.button !== 0 || inside(event)) return;
+        if (event.button !== 0 || inside(event) || onScrollbar(event)) return;
         const choice = seeking ? null : pickAt(event.target);
         const within = selected?.isConnected && event.target instanceof Node && selected.contains(event.target);
         if (!choice && !within) {
-          if (event.type === "pointerdown" && !onScrollbar(event)) close();
+          if (event.type === "pointerdown") close();
           return;
         }
         event.preventDefault();
@@ -1185,12 +1200,14 @@
         event.stopImmediatePropagation();
       };
       const key = event.key;
-      if (event.isComposing || event.defaultPrevented) return;
+      // Some IMEs send a processing key before compositionstart or after
+      // compositionend, when isComposing alone is false.
+      if (event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
       // Tab or page scripts can move focus out of the picker without a click.
       if (!inside(event) && origin instanceof HTMLElement &&
           (origin.isContentEditable || origin.closest('input, textarea, select, [role="textbox"]'))) return;
       if (key === "Escape") { take(); return close(); }
-      if (event.altKey) return;
+      if (event.altKey || event.getModifierState("AltGraph")) return;
       if (event.metaKey || event.ctrlKey) {
         if (key.toLowerCase() === "c" && !event.shiftKey) { take(); run("copy", event); }
         return;

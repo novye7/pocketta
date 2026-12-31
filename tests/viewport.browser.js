@@ -93,6 +93,29 @@
     await inspect(target, "direct table", "Row 4Row 5Row 6", "Row 4", 96);
     check(grid.parentElement.scrollTop === 96, "Viewport remains in place");
 
+    // A desktop scrollbar may take space on either side. Use the measured
+    // content area as the reference, including on systems with overlay bars.
+    const frame = grid.parentElement;
+    const rails = document.createElement("style");
+    rails.textContent = "#table-scroll-test::-webkit-scrollbar{width:16px;height:14px}";
+    host.append(rails);
+    frame.id = "table-scroll-test";
+    frame.style.cssText = "height:96px;overflow-y:scroll;overflow-x:hidden;scrollbar-gutter:stable";
+    grid.style.width = "100%";
+    grid.dir = "ltr";
+    for (const direction of ["ltr", "rtl"]) {
+      frame.dir = direction;
+      frame.scrollTop = 96;
+      for (const mode of modes) {
+        const result = await render(grid, mode);
+        check(result.width === frame.clientWidth && result.height === 96 && result.title === "Row 4" &&
+          await pixel(result.blob, result.width - 4, 10) === green &&
+          (!mode.text || await labels(result.blob) === "Row 4Row 5Row 6"),
+          direction + " scrollbar preserves table content and excludes the gutter in " + (mode.text || mode.format));
+      }
+    }
+    rails.remove();
+
     card.style.background = "green";
     card.innerHTML = '<div hidden>Private<img><canvas></canvas></div><div style="opacity:0;height:0">Filtered</div>' +
       '<details><summary>Summary</summary>Secret<div>Folded<img></div></details>';

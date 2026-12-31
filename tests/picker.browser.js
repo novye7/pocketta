@@ -237,6 +237,29 @@
     checks.push("↑ ↓ j k move between components; ← at the outermost level says so");
     assert(key("s") && format() === "svg" && key("p") && format() === "png", "s and p switch the format");
     assert(!key("a") && !key("r", { metaKey: true }) && picker.active, "Keys the picker does not use are left to the page");
+    assert(["Enter", "Escape", "c", "ArrowDown"].every(k =>
+      !key(k, { isComposing: true }) && !key(k, { keyCode: 229 })) && picker.active,
+      "Typing with an IME never navigates, dismisses or exports, including boundary events");
+    assert(!key("c", { ctrlKey: true, altKey: true }) && !key("c", { ctrlKey: true, shiftKey: true }),
+      "AltGr and modified browser shortcuts remain available");
+    // Simulate classic scrollbar dimensions even in headless or overlay mode.
+    const pane = document.createElement("div");
+    pane.style.cssText = "position:absolute;width:160px;height:80px;overflow:scroll";
+    $("fx-a").append(pane);
+    let left = 0;
+    Object.defineProperties(pane, {
+      clientWidth: { value: 144 }, clientHeight: { value: 68 }, clientLeft: { get: () => left },
+      scrollWidth: { value: 300 }, scrollHeight: { value: 300 }
+    });
+    const down = (x, y) => {
+      const rect = pane.getBoundingClientRect();
+      return pane.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true,
+        clientX: rect.left + x, clientY: rect.top + y }));
+    };
+    assert(down(154, 36) && down(33, 75) && picker.active, "Right and bottom scrollbars can still be dragged");
+    left = 16;
+    assert(down(5, 36) && !down(25, 36) && picker.active, "Left scrollbar is distinct from selectable content");
+    pane.remove();
     const editor = document.createElement("div");
     editor.contentEditable = "true";
     host.append(editor);
@@ -467,6 +490,18 @@
       globalThis.__chatgptUIExportRenderer = renderer;
     }
     assert(downloads.length + clipboard.length === 12, "Failed exports never copy or save an incomplete selection");
+    for (const [input, expected] of [["LPT².log", "_LPT².log"], ["com¹", "_com¹"], ["COM10", "COM10"],
+      [" .. 收入 : Q1 / 例子... ", "收入 Q1 例子"], ["分组 📈", "分组 📈"]]) {
+      title.textContent = input;
+      const count = downloads.length + clipboard.length;
+      key("Enter");
+      await exported("download", count + 1);
+      assert(downloads.at(-1).name === expected + ".png", "Safe download name for " + input);
+    }
+    title.textContent = "卡片 A";
+    assert(key("c", { ctrlKey: true }), "Ctrl+C is handled by the active picker");
+    await exported("copy", 18);
+    assert(clipboard.at(-1).blob.type === "image/png", "Ctrl+C produces the selected format");
     picker.close();
     await wait(250);
     picker.toggle();

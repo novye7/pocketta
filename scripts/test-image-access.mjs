@@ -95,7 +95,7 @@ export async function testImageAccess(root, run, session) {
       return ctx.getImageData(0,0,260,150).data.some((v,i)=>i%4===0 && v<150);
     })()`);
     assert.equal(present, "true", "the saved card must contain the recovered image");
-    prompt("c");
+    prompt(process.platform === "darwin" ? "Meta+c" : "Control+c");
     approve();
     wait("Number(document.body.dataset.copied)>0");
     assert.equal(Number(get("Number(document.body.dataset.copied)")), png.length);
