@@ -11,7 +11,7 @@
 ```sh
 npm run check
 
-npm install --global agent-browser@0.38.2
+npm install --global agent-browser@0.41.1
 agent-browser install
 npm run test:browser
 ```

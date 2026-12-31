@@ -62,7 +62,7 @@ jobs:
           package-manager-cache: false
       - run: npm run check
       - run: npm run build:demo
-      - run: npm install --global agent-browser@0.38.2
+      - run: npm install --global agent-browser@0.41.1
       - run: agent-browser install
       - if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y fonts-noto-cjk
