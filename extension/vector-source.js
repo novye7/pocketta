@@ -6,16 +6,17 @@
   const tags = new Set("svg g defs symbol use path rect circle ellipse line polyline polygon linearGradient radialGradient stop clipPath title desc text tspan".split(" "));
   const geometry = "id viewBox preserveAspectRatio d x y dx dy x1 x2 y1 y2 cx cy r rx ry fx fy width height points transform gradientTransform gradientUnits spreadMethod offset clipPathUnits";
   const paint = "color fill fill-rule fill-opacity stroke stroke-width stroke-opacity stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset opacity display visibility clip-path clip-rule stop-color stop-opacity font-family font-size font-weight font-style text-anchor dominant-baseline letter-spacing";
-  const presentation = paint.split(" ");
+  const presentation = [...paint.split(" "), "direction", "unicode-bidi"];
   const attributes = new Set((geometry + " " + paint).split(" "));
-  const reject = reason => { throw new Error(reason + "，请使用 PNG。"); };
+  const { unsupported, bidi } = globalThis.__pockettaSVGSupport;
+  const reject = (reason, code) => { throw unsupported(reason, code); };
   const make = name => document.createElementNS(NS, name);
   const isSVGImage = data => /^data:image\/svg\+xml[;,]/i.test(data);
 
   // This renderer accepts only static SVG primitives. Build a new tree before
   // measuring it in the document, including for SVGs supplied as image data.
   function fromImage(data) {
-    if (!isSVGImage(data)) reject("选区包含位图，无法导出纯矢量 SVG");
+    if (!isSVGImage(data)) reject("选区包含位图，无法导出纯矢量 SVG", "svg-bitmap");
     const start = data.indexOf(",");
     const payload = data.slice(start + 1);
     let xml;
@@ -26,7 +27,7 @@
     } catch {
       reject("SVG 图片编码无效");
     }
-    if (xml.length > 10_000_000) reject("SVG 图片过大");
+    if (xml.length > 10_000_000) reject("SVG 图片过大", "svg-size");
     const doc = new DOMParser().parseFromString(xml, "image/svg+xml");
     if (doc.doctype || doc.querySelector("parsererror") || doc.documentElement.localName !== "svg") reject("SVG 图片格式不受支持");
     return doc.documentElement;
@@ -61,7 +62,7 @@
     let count = 0;
     function visit(node, live, definition = false) {
       const tag = node.localName;
-      if (++count > 16000) reject("SVG 节点过多");
+      if (++count > 16000) reject("SVG 节点过多", "svg-size");
       if (["script","set","animate","animateMotion","animateTransform","title","desc"].includes(tag)) return null;
       definition ||= ["defs", "symbol", "clipPath", "linearGradient", "radialGradient"].includes(tag);
       const style = live?.isConnected ? getComputedStyle(live) : node.style;
@@ -160,6 +161,9 @@
     document.documentElement.append(host);
     try {
       for (const text of svg.querySelectorAll("text")) {
+        if (getComputedStyle(text).direction === "rtl" || bidi(text.textContent)) {
+          Outline.unavailable("图表中的连写文字无法可靠转曲");
+        }
         const group = make("g");
         for (const attr of text.attributes) group.setAttribute(attr.name,attr.value);
         const walker = document.createTreeWalker(text,NodeFilter.SHOW_TEXT);

@@ -205,8 +205,9 @@
     assert(positions("Alpha 中文 beta") === 13 && texts[0].getAttribute("font-family").startsWith("sans-serif,") &&
       (!CSS.supports("-webkit-font-smoothing", "antialiased") || texts[0].style.webkitFontSmoothing === "antialiased"),
       "One editable mixed-script label keeps source positions, font priority and smoothing");
-    assert(positions("ABC") === 3 && positions("X Y") === 3 && positions("CASE") === 4 && positions("שלום") === 4,
-      "Letter and word spacing, case transformations and RTL retain per-character positions");
+    assert(positions("ABC") === 3 && positions("X Y") === 3 && positions("CASE") === 4 &&
+      positions("שלום") === 1 && texts.find(node => node.textContent === "שלום").getAttribute("direction") === "rtl",
+      "Spaced and transformed labels retain offsets while RTL stays a single shaped run");
     assert(positions("AB") === 2 && positions("CD") === 2 && !positions("abcdefghij") &&
       texts.slice(7).map(node => node.textContent).join("") === "abcdefghij", "Explicit and automatic line breaks preserve their text");
     const traced = await parse(labels.firstChild, "outline");

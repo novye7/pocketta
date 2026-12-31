@@ -8,7 +8,7 @@ import { scripts } from "./root-manifest.mjs";
 // Requires the agent-browser CLI and its Chromium installation; no npm packages.
 const root = fileURLToPath(new URL("../", import.meta.url));
 const names = process.argv.slice(2);
-const groups = ["renderer", "picker", "state", "viewport", "compatibility", "layout", "fidelity", "extension"];
+const groups = ["renderer", "picker", "state", "viewport", "meaning", "compatibility", "layout", "fidelity", "extension"];
 const tests = names.length ? names : groups;
 if (tests.some(name => !groups.includes(name))) throw new Error("Use " + groups.join(", "));
 const session = execFileSync("agent-browser", ["session", "id", "--scope", "worktree", "--prefix", "uikit-regression"], { cwd: root, encoding: "utf8" }).trim();

@@ -115,17 +115,20 @@
   }
 
   /**
-   * Returns the outline of one grapheme in CSS pixels, relative to its origin
+   * Returns the outline of a grapheme or shaped run in CSS pixels, relative to its origin
    * on the baseline. Colour glyphs cannot be outlined.
    */
   function glyph(style, text) {
     const size = Number.parseFloat(style["font-size"]) || 16;
     const font = `${style["font-style"] || "normal"} ${style["font-weight"] || 400} ${size}px ${style["font-family"] || "sans-serif"}`;
-    const key = `${font}\n${text}`;
+    const direction = style.direction === "rtl" ? "rtl" : "ltr";
+    const key = `${font}\n${direction}\n${text}`;
     if (cache.has(key)) return cache.get(key);
     if (cache.size >= MAX_CACHE) cache.clear();
     const scale = Math.min(MAX_SCALE, Math.max(2, TARGET_EM / size));
     context.font = font;
+    context.direction = direction;
+    context.textAlign = "left";
     const measured = context.measureText(text);
     const left = Math.ceil(Math.max(0, measured.actualBoundingBoxLeft) * scale) + PAD;
     const top = Math.ceil(Math.max(0, measured.actualBoundingBoxAscent) * scale) + PAD;
@@ -138,6 +141,8 @@
       canvas.height = height;
       // Resizing resets the context state.
       context.font = font;
+      context.direction = direction;
+      context.textAlign = "left";
       context.textBaseline = "alphabetic";
       context.fillStyle = "#000";
       context.setTransform(scale, 0, 0, scale, left, top);

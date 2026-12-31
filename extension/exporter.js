@@ -44,7 +44,12 @@
       });
       return { ...result, title: capture.title, skippedIcons: capture.skippedIcons };
     } catch (error) {
-      if (format === "svg" && !error?.fallback && error?.name !== "AbortError" && /PNG/.test(error?.message || "")) error.fallback = "png";
+      if (format === "svg" && error?.fallback === "png") {
+        // An SVG limitation does not establish PNG support. Exercise the
+        // browser path at the requested scale before offering a retry.
+        // Never return a different format or write this probe to the clipboard.
+        await render(source, { format: "png", scale, surface, signal });
+      }
       throw error;
     }
   }

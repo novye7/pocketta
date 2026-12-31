@@ -4,6 +4,7 @@
   if (globalThis.__chatgptUIExportSVG?.version === VERSION) return;
   const NS = "http://www.w3.org/2000/svg";
   const XLINK = "http://www.w3.org/1999/xlink";
+  const { unsupported: svgError, bidi } = globalThis.__pockettaSVGSupport;
   const CJK_FALLBACKS = ['"PingFang SC"', '"Hiragino Sans GB"', '"Microsoft YaHei"', '"Noto Sans CJK SC"'];
   const TRANSPARENT = { r: 0, g: 0, b: 0, a: 0 };
 
@@ -157,7 +158,7 @@
     };
     const radius = (value, size) => {
       if (!/^-?(?:\d*\.)?\d+(?:e[+-]?\d+)?(?:px|%)?$/i.test(value)) {
-        throw new Error("SVG 暂不支持这个圆角表达式，请使用 PNG。");
+        throw svgError("SVG 暂不支持这个圆角表达式");
       }
       return value.endsWith("%") ? px(value) * size / 100 : px(value);
     };
@@ -204,7 +205,7 @@
           // The common inset ring (`0 0 0 Npx inset`) is drawn exactly; anything
           // with an offset or blur needs a blur pass, which this renderer leaves
           // to the PNG path.
-          if (shadow.dx || shadow.dy || shadow.blur) throw new Error("SVG 暂不支持这个内阴影效果，请使用 PNG。");
+          if (shadow.dx || shadow.dy || shadow.blur) throw svgError("SVG 暂不支持这个内阴影效果");
           if (shadow.spread <= 0) continue;
           create("path", {
             d: ring(box, style, shadow.spread), "fill-rule": "evenodd", ...paint(shadow.color)
@@ -235,7 +236,7 @@
         for (const layer of gradientStops(style["background-image"]).reverse()) {
           if (layer === "none") continue;
           const fill = paintGradient(layer, box, parent);
-          if (!fill) throw new Error("SVG 暂不支持这个背景图案，请使用 PNG。");
+          if (!fill) throw svgError("SVG 暂不支持这个背景图案");
           create("path", { d: rounded(box, style), fill }, parent);
         }
       }
@@ -243,7 +244,17 @@
       const widths = edges.map(edge => px(style[`border-${edge}-width`]));
       const colors = edges.map(edge => style[`border-${edge}-color`]);
       const styles = edges.map(edge => style[`border-${edge}-style`]);
-      const dash = (width, value) => value === "dashed" ? `${number(width * 3)} ${number(width * 2)}` : value === "dotted" ? `${number(width)} ${number(width)}` : undefined;
+      const dash = (width, value, length) => {
+        if (value === "dotted") return `${number(width)} ${number(width)}`;
+        if (value !== "dashed") return undefined;
+        const mark = width * (width < 3 ? 3 : 2);
+        const gap = mark - width;
+        if (!length) return `${number(mark)} ${number(gap)}`;
+        // Straight borders distribute the gaps so both ends have ink.
+        const count = Math.round((length + gap) / (mark + gap));
+        if (count < 2) return undefined;
+        return `${number(mark)} ${number(Math.max(0, length - mark * count) / (count - 1))}`;
+      };
       if (widths.every(width => width === widths[0]) && colors.every(color => color === colors[0]) && styles.every(style => style === styles[0])) {
         if (widths[0] && !["none", "hidden"].includes(styles[0])) {
           create("path", styles[0] === "solid" ? {
@@ -265,7 +276,7 @@
           if (!widths[index] || ["none", "hidden"].includes(styles[index])) return;
           create("path", {
             d: lines[index], fill: "none", ...paint(colors[index], "stroke"),
-            "stroke-width": widths[index], "stroke-dasharray": dash(widths[index], styles[index])
+            "stroke-width": widths[index], "stroke-dasharray": dash(widths[index], styles[index], index % 2 ? h : w)
           }, parent);
         });
       }
@@ -371,22 +382,41 @@
         if (transform === "uppercase") text = text.toUpperCase();
         else if (transform === "lowercase") text = text.toLowerCase();
         else if (transform === "capitalize") text = text.replace(/(^|\s)(\S)/g, (all, space, letter) => space + letter.toUpperCase());
+        // Per-character SVG x coordinates break Arabic joining and can
+        // reorder embedded numbers. Shape each bidi line as a single run in
+        // both SVG text and canvas outlines, anchored at the physical edge.
+        const rtl = style.direction === "rtl";
+        const shaped = rtl || bidi(text);
+        let anchor = line.runs[0].x;
+        if (shaped) {
+          const left = line.runs.reduce((x, r) => Math.min(x, r.x), Infinity);
+          const right = line.runs.reduce((x, r) => Math.max(x, r.x + r.width), -Infinity);
+          anchor = rtl ? right : left;
+          if (outline) {
+            if (style["letter-spacing"] !== "normal" || !["normal", "0px"].includes(style["word-spacing"])) {
+              Outline.unavailable("部分文字间距无法保留");
+            }
+            outlinedLine({ runs: [{ x: left }] }, [text], baseline, style, parent);
+            continue;
+          }
+        }
         if (outline) {
           // Case changes can alter the character count; fall back to the source.
           const characters = Array.from(text);
           outlinedLine(line, characters.length === line.runs.length ? characters : line.runs.map(run => run.text), baseline, style, parent);
           continue;
         }
-        const positioned = line.runs.length > 1 && Array.from(text).length === line.runs.length;
+        const positioned = !shaped && line.runs.length > 1 && Array.from(text).length === line.runs.length;
         const node = create("text", {
           ...paint(style.color), "xml:space": "preserve",
           ...attribute(fontStack(style["font-family"])),
-          x: positioned ? line.runs.map(run => number(run.x)).join(" ") : number(line.runs[0].x),
+          x: positioned ? line.runs.map(run => number(run.x)).join(" ") : number(anchor),
           y: Math.round(baseline),
           style: style["-webkit-font-smoothing"] === "antialiased" ? "-webkit-font-smoothing:antialiased" : undefined,
           "letter-spacing": style["letter-spacing"] !== "normal" ? style["letter-spacing"] : undefined,
           "font-feature-settings": style["font-feature-settings"] !== "normal" ? style["font-feature-settings"] : undefined,
-          direction: style.direction === "rtl" ? "rtl" : undefined
+          direction: shaped ? style.direction : undefined,
+          "unicode-bidi": shaped ? "isolate" : undefined
         }, parent);
         node.textContent = text;
       }
@@ -422,42 +452,117 @@
       }
     }
 
+    // Apply the shape to the paint itself, not just its descendants. Unknown
+    // masks (or clipped text we cannot safely subset) need browser layout.
+    function shapeClip(record, group) {
+      const value = record.style["clip-path"];
+      const reject = () => { throw svgError("SVG 无法保留这个裁剪形状"); };
+      if (record.style["mask-image"] !== "none") reject();
+      if (value === "none") return;
+      const polygon = /^polygon\((?:(evenodd|nonzero),\s*)?(.+)\)$/.exec(value);
+      if (!polygon || record.children.length || record.media || record.kind === "icon") reject();
+      const { x, y, width, height } = record.rect;
+      const coordinate = (part, start, size) => {
+        if (!/^-?(?:\d*\.)?\d+(?:px|%)?$/.test(part)) reject();
+        return number(start + px(part) * (part.endsWith("%") ? size / 100 : 1));
+      };
+      const points = polygon[2].split(",").map(pair => {
+        const parts = pair.trim().split(/\s+/);
+        if (parts.length !== 2) reject();
+        return coordinate(parts[0], x, width) + "," + coordinate(parts[1], y, height);
+      });
+      const clip = create("clipPath", { id: nextId("ui-shape") }, defs);
+      create("polygon", { points: points.join(" "), "clip-rule": polygon[1] }, clip);
+      group.setAttribute("clip-path", `url(#${clip.id})`);
+    }
+
+    // Promote explicitly layered descendants through ordinary wrappers only.
+    // Their measured positions are already relative to the export. Preserve
+    // groups that apply clipping, compositing, transforms or text decorations.
+    function paintOrder(record) {
+      const layout = /flex|grid/.test(record.style.display);
+      const items = [];
+      for (const child of record.children) {
+        const style = child.style;
+        const positioned = child.kind !== "text" && style.position !== "static";
+        const indexed = child.kind !== "text" && (positioned || layout) && style["z-index"] !== "auto";
+        const grouped = style.transform !== "none" || Number(style.opacity) < 1;
+        const level = indexed ? px(style["z-index"]) : 0;
+        const order = layout ? px(style.order) : 0;
+        const layer = level || (positioned || grouped || indexed ? 0.5 : 0);
+        if (!child.children?.length) {
+          items.push({ child, layer, order });
+          continue;
+        }
+        const nested = paintOrder(child);
+        const isolate = indexed || grouped || child.clip || style.isolation === "isolate" ||
+          style.contain !== "none" || style["clip-path"] !== "none" || style["text-decoration-line"] !== "none" ||
+          ["fixed", "sticky"].includes(style.position);
+        const local = isolate ? nested : nested.filter(item => Math.abs(item.layer) < 1);
+        items.push({ child: { ...child, children: local.map(item => item.child) }, layer, order });
+        if (!isolate) for (const item of nested) if (Math.abs(item.layer) >= 1) items.push(item);
+      }
+      return items.sort((a, b) => a.layer - b.layer || a.order - b.order);
+    }
+
+    function drawMarker({ marker, rect, style }, group) {
+      const { size, color, inside, font, text, width } = marker;
+      const { x, y } = rect;
+      const type = style["list-style-type"];
+      const rtl = style.direction === "rtl";
+      const cy = y + (px(style["line-height"]) || size * 1.2) / 2;
+      if (text) {
+        // Marker glyphs have no Range. Use the first line's centre and the
+        // measured advance of the complete marker, including its trailing gap.
+        const metrics = fontMetrics(font, text);
+        const baseline = cy + (metrics.ascent + metrics.descent) / 2;
+        const left = inside ? x + px(style["padding-left"]) : x - width;
+        const runs = [{ text, baseline, height: 0, width, x: left }];
+        return textNode({ style: font, text, runs }, group);
+      }
+      const start = rtl ? x + rect.width : x;
+      const cx = start + (rtl ? -1 : 1) * size * (inside ? 0.4 : -0.9);
+      const side = Math.max(1, Math.floor(size / 3));
+      if (type.startsWith("disclosure-")) {
+        const half = size * 0.32;
+        const arrow = type === "disclosure-open"
+          ? [[-1, -0.7], [1, -0.7], [0, 1]]
+          : [[-0.8, -1], [-0.8, 1], [1, 0]];
+        const points = arrow.map(([dx, dy]) => [number(cx + dx * half * (rtl ? -1 : 1)), number(cy + dy * half)].join(","));
+        create("polygon", { points: points.join(" "), ...paint(color) }, group);
+      } else if (type === "square") {
+        create("rect", { x: cx - side / 2, y: cy - side / 2, width: side, height: side, ...paint(color) }, group);
+      } else {
+        const fill = type === "circle" ? { fill: "none", ...paint(color, "stroke") } : paint(color);
+        create("circle", { cx, cy, r: side / 2, ...fill }, group);
+      }
+    }
+
     // ---- walk ----
     function draw(record, parent, decoration) {
       switch (record.kind) {
         case "text": return textNode(record, parent, decoration);
-        case "pseudo": return boxPaint(record.rect, record.style, parent);
-        case "icon": return parent.append(vector(record));
+        case "pseudo": {
+          const group = create("g", {}, parent);
+          shapeClip(record, group);
+          return boxPaint(record.rect, record.style, group);
+        }
         default: break;
       }
       const style = record.style;
-      if (style.filter !== "none" || style["backdrop-filter"] !== "none" || style["mix-blend-mode"] !== "normal") throw new Error("SVG 暂不支持滤镜或混合效果，请使用 PNG。");
+      if (style.filter !== "none" || style["backdrop-filter"] !== "none" || style["mix-blend-mode"] !== "normal") throw svgError("SVG 暂不支持滤镜或混合效果");
       const group = create("g", {
         opacity: Number(style.opacity) !== 1 ? style.opacity : undefined,
         transform: record.matrix ? `matrix(${record.matrix.join(" ")})` : undefined
       }, parent);
-      if (record.media === "image") {
+      shapeClip(record, group);
+      if (record.media === "image" || record.kind === "icon") {
         group.append(vector(record));
       } else if (record.media === "control") {
         control(record, group);
       } else {
         boxPaint(record.rect, style, group);
-        if (record.marker) {
-          // Native outside markers have no DOM rect. Approximate their
-          // placement from the marker font and the first line's height.
-          const { size, color } = record.marker;
-          const { x, y, width } = record.rect;
-          const side = Math.max(1, Math.floor(size / 3));
-          const cx = style.direction === "rtl" ? x + width + size * 0.9 : x - size * 0.9;
-          const cy = y + (px(style["line-height"]) || size * 1.2) / 2;
-          const type = style["list-style-type"];
-          if (type === "square") {
-            create("rect", { x: cx - side / 2, y: cy - side / 2, width: side, height: side, ...paint(color) }, group);
-          } else {
-            const fill = type === "circle" ? { fill: "none", ...paint(color, "stroke") } : paint(color);
-            create("circle", { cx, cy, r: side / 2, ...fill }, group);
-          }
-        }
+        if (record.marker) drawMarker(record, group);
         let target = group;
         if (record.clip) {
           const clip = create("clipPath", { id: nextId("ui-clip"), clipPathUnits: "userSpaceOnUse" }, defs);
@@ -475,7 +580,7 @@
     const content = create("g", { transform: "translate(0 0)" }, root);
     const { root: sceneRoot } = scene;
     const outer = create("g", {}, content);
-    draw(sceneRoot, outer);
+    draw({ ...sceneRoot, children: paintOrder(sceneRoot).map(item => item.child) }, outer);
     check();
     const output = sceneRoot.media === "image" ? outer.querySelector("svg") : root;
     const xml = new XMLSerializer().serializeToString(output).replace(/[^\x00-\x7f]/gu, character => `&#x${character.codePointAt(0).toString(16)};`);

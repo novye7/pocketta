@@ -71,6 +71,7 @@
       const area = limits.get(parent) || bounds;
       const box = node.getBoundingClientRect();
       if (style.display === "none" || style.visibility !== "visible" || Number(style.opacity) === 0 ||
+          style.clipPath === "inset(50%)" || style.clip === "rect(0px, 0px, 0px, 0px)" ||
           style.contentVisibility === "hidden" || (box.width && box.height && !intersects(area, box))) {
         hidden.add(node);
         continue;

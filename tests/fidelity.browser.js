@@ -26,7 +26,19 @@
       '<div id="test-mark" style="position:relative;width:34px;height:18px;transform-origin:10% 20%;transform:translate(-6px,4px) rotate(-45deg)"></div>'],
     ["label-and-marker", 300, 90, "background:#fff;font:16px/26px sans-serif;-webkit-font-smoothing:antialiased;",
       '<ul style="padding-left:30px;margin:0"><li><span style="text-decoration:underline;text-underline-offset:2px">Web UI</span></li></ul>' +
-      '<div style="display:flex;width:221px;height:24px"><i style="width:37%;background:#357"></i><i style="flex:1;background:#abc"></i></div>']
+      '<div style="display:flex;width:221px;height:24px"><i style="width:37%;background:#357"></i><i style="flex:1;background:#abc"></i></div>'],
+    ["stacked-badge", 280, 96, "background:white;",
+      '<div style="position:absolute;z-index:2;left:30px;top:28px;width:220px;line-height:40px;background:white;text-align:center;border-radius:20px">84</div>' +
+      '<div style="position:absolute;inset:0;background:#154fb1"></div>'],
+    ["polygon", 140, 96, "background:#eb9410;clip-path:polygon(0 100%,50% 0,100% 100%)"],
+    ["ordered-list", 240, 96, "background:white;font:16px/32px sans-serif;",
+      '<ol start="3" style="margin:0;padding-left:40px"><li>First</li><li>Next</li><li>Then</li></ol>'],
+    ["ellipsis", 240, 64, "background:white;font:16px/32px sans-serif;",
+      '<div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">April, May, June, July, August, September, October</div>'],
+    ["legend-dashes", 240, 72, "background:white;",
+      '<div style="width:108px;border-top:4px dashed #2964bf;height:28px"></div><div style="width:202px;border-top:2px dashed black"></div>'],
+    ["bidi", 320, 96, "background:white;",
+      '<div dir="rtl" lang="ar" style="font:22px/44px Arial">متابعة الطلب 2026</div><div dir="rtl" lang="ar" style="font:18px/40px Arial">المرحلة 2 من 4</div>']
   ];
   const image = async url => {
     const node = new Image();

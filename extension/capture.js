@@ -3,6 +3,7 @@
   const VERSION = globalThis.chrome?.runtime?.getManifest?.().version ?? "standalone";
   if (globalThis.__chatgptUIExportCapture?.version === VERSION) return;
 
+  const { unsupported: svgError } = globalThis.__pockettaSVGSupport;
   const MAX_NODES = 8_000;
   const MAX_CHARACTERS = 120_000;
   const MAX_EMBEDDED_NODES = 16_000;
@@ -18,7 +19,8 @@
     "text-decoration-style", "text-decoration-thickness", "text-underline-offset",
     "white-space", "word-break", "overflow-wrap", "direction", "writing-mode", "tab-size",
     "transform", "filter", "backdrop-filter", "mix-blend-mode", "object-fit", "object-position", "z-index", "color-scheme",
-    "accent-color", "caret-color", "list-style-type", "list-style-position"
+    "accent-color", "caret-color", "list-style-type", "list-style-position", "order",
+    "clip-path", "mask-image", "text-overflow", "padding-left", "padding-right", "isolation", "contain"
   ];
   const SKIP_TAGS = new Set(["script", "style", "link", "meta", "base", "template", "source", "option", "title", "desc", "noscript"]);
   const UNSUPPORTED_TAGS = new Set(["canvas", "iframe", "audio", "video", "object", "embed"]);
@@ -322,7 +324,7 @@
   function applyTransform(record, style) {
     // Bounding boxes and text ranges already include every translation.
     // Rotated/scaled descendants would need measurements in local space.
-    const unsupported = () => { throw new Error("SVG 暂不支持这个 CSS 变换，请使用 PNG。"); };
+    const unsupported = () => { throw svgError("SVG 暂不支持这个 CSS 变换"); };
     if ((style.rotate && style.rotate !== "none") || (style.scale && style.scale !== "none")) unsupported();
     if (style.transform === "none") return;
     const matrix = new DOMMatrixReadOnly(style.transform);
@@ -375,20 +377,37 @@
 
     function count(length) {
       characters += length;
-      if (characters > MAX_CHARACTERS) throw new Error("SVG 文字过多，请缩小范围或使用 PNG。");
+      if (characters > MAX_CHARACTERS) throw svgError("SVG 文字过多", "svg-size");
     }
 
     const textRun = (text, box) => ({
       text, x: box.left - origin.left, baseline: box.bottom - origin.top, width: box.width, height: box.height
     });
+    const textContext = document.createElement("canvas").getContext("2d");
+    function advance(style, text) {
+      textContext.font = [style["font-style"], style["font-weight"], style["font-size"], style["font-family"]].join(" ");
+      return textContext.measureText(text).width;
+    }
 
-    function textRuns(measured, style) {
+    function ellipsisEdge(node, style) {
+      if (style["text-overflow"] !== "ellipsis" || style["overflow-x"] === "visible" || node.scrollWidth <= node.clientWidth) return null;
+      // For a single unwrapped line we can reserve the width of the actual
+      // ellipsis and emit only the graphemes painted before it.
+      if (node.childNodes.length !== 1 || node.firstChild.nodeType !== Node.TEXT_NODE ||
+          style.direction !== "ltr" || style["writing-mode"] !== "horizontal-tb" ||
+          !["nowrap", "pre"].includes(style["white-space"]) || node.scrollLeft ||
+          COMPLEX_TEXT.test(node.textContent)) throw svgError("SVG 无法还原这个文字省略位置", "svg-text");
+      return node.getBoundingClientRect().left + node.clientLeft + node.clientWidth - parseFloat(style["padding-right"]);
+    }
+
+    function textRuns(measured, style, edge) {
       const area = view.limits.get(measured.parentElement);
       if (!area || folded(measured)) return [];
       const range = document.createRange();
       const text = measured.data;
       count(text.length);
-      if (compactText && simpleLine(text, style)) {
+      const dots = edge === null ? 0 : advance(style, "…");
+      if (edge === null && compactText && simpleLine(text, style)) {
         range.selectNodeContents(measured);
         const rects = range.getClientRects();
         if (rects.length === 1 && rects[0].width && rects[0].height && contains(area, rects[0])) {
@@ -400,20 +419,61 @@
         range.setStart(measured, part.index);
         range.setEnd(measured, part.index + part.segment.length);
         const box = range.getBoundingClientRect();
+        if (dots && box.right > edge - dots + 0.01) {
+          if (!runs.length || box.left + dots > area.right + 1) throw svgError("文字显示范围不足", "svg-text");
+          runs.push({ ...textRun("…", box), width: dots });
+          break;
+        }
         // Collapsed white space and line breaks have no box; visible spaces do,
         // and are kept so the exported text stays readable and searchable.
         if (!box.width || !box.height || !intersects(area, box)) continue;
-        if (part.segment.trim() && !contains(area, box, 1)) throw new Error("部分文字在显示范围之外，请使用 PNG。");
+        if (part.segment.trim() && !contains(area, box, 1)) throw svgError("部分文字在显示范围之外", "svg-text");
         runs.push(textRun(part.segment.trim() ? part.segment : " ", box));
       }
       return runs;
+    }
+
+    const ordinals = new Map();
+    function ordinal(item) {
+      const list = item.parentElement;
+      if (!(list instanceof HTMLOListElement)) throw svgError("SVG 无法确定列表编号", "svg-text");
+      if (!ordinals.has(item)) {
+        const items = [...list.children].filter(n => n instanceof HTMLLIElement && getComputedStyle(n).display === "list-item");
+        let next = list.reversed && !list.hasAttribute("start") ? items.length : list.start;
+        for (const li of items) {
+          if (li.hasAttribute("value")) next = li.value;
+          ordinals.set(li, next);
+          next += list.reversed ? -1 : 1;
+        }
+      }
+      return ordinals.get(item);
+    }
+
+    function listMarker(node, style) {
+      const type = style.listStyleType;
+      if (style.display !== "list-item") return null;
+      const marker = getComputedStyle(node, "::marker");
+      const unknown = () => { throw svgError("SVG 无法保留列表编号", "svg-text"); };
+      if (marker.content === "none") return null;
+      if (marker.content !== "normal" || style.listStyleImage !== "none") unknown();
+      if (type === "none") return null;
+      const result = { size: parseFloat(marker.fontSize), color: marker.color, inside: style.listStylePosition === "inside" };
+      if (["disc", "circle", "square", "disclosure-open", "disclosure-closed"].includes(type)) return result;
+      if (!["decimal", "decimal-leading-zero"].includes(type) || style.direction === "rtl" ||
+          style.counterSet !== "none" || style.counterIncrement !== "none") unknown();
+      const value = ordinal(node);
+      if (!Number.isInteger(value)) unknown();
+      const digits = String(Math.abs(value)).padStart(type === "decimal-leading-zero" ? 2 : 1, "0");
+      const text = (value < 0 ? "-" : "") + digits + ".";
+      const font = styleRecord(marker);
+      return { ...result, text, font, width: advance(font, text + " ") };
     }
 
     function scenePseudo(which, record) {
       const { node: measured, copy, rect } = record;
       const style = getComputedStyle(measured, which);
       if (["none", "normal"].includes(style.content)) return;
-      if (!['""', "''"].includes(style.content)) throw new Error("SVG 暂不支持伪元素文字，请使用 PNG。");
+      if (!['""', "''"].includes(style.content)) throw svgError("SVG 暂不支持伪元素文字", "svg-text");
       if (!["absolute", "fixed"].includes(style.position)) return;
       const number = value => Number.parseFloat(value) || 0;
       const left = style.left === "auto" ? 0 : number(style.left);
@@ -433,6 +493,7 @@
 
     async function walk(measured, copy, container) {
       if (pace.due()) await pace.rest();
+      const edge = ellipsisEdge(measured, container.style);
       const measuredChildren = [...measured.childNodes];
       const copyChildren = [...copy.childNodes];
       for (let index = 0; index < measuredChildren.length; index++) {
@@ -441,7 +502,7 @@
         if (child.nodeType === Node.TEXT_NODE) {
           // Text takes the style of the element that holds it, which was read on the way down.
           if (!child.data.trim()) continue;
-          const runs = textRuns(child, container.style);
+          const runs = textRuns(child, container.style, edge);
           if (runs.some(run => run.text.trim())) {
             container.children.push({ kind: "text", text: child.data, style: container.style, runs });
           }
@@ -451,7 +512,7 @@
         const style = getComputedStyle(child);
         if (SKIP_TAGS.has(child.localName)) continue;
         if ((child instanceof SVGSVGElement || child instanceof HTMLImageElement) && view.partial.has(child)) {
-          throw new Error("部分图表在显示范围之外，请使用 PNG。");
+          throw svgError("部分图表在显示范围之外");
         }
         const record = {
           kind: "element", tag: child.localName, node: child, copy: childCopy,
@@ -463,11 +524,7 @@
           continue;
         }
         applyTransform(record, style);
-        if (style.display === "list-item" && style.listStylePosition === "outside" &&
-            ["disc", "circle", "square"].includes(style.listStyleType)) {
-          const marker = getComputedStyle(child, "::marker");
-          if (marker.content === "normal") record.marker = { size: Number.parseFloat(marker.fontSize), color: marker.color };
-        }
+        record.marker = listMarker(child, style);
         if (!record.rect.width || !record.rect.height) {
           await walk(child, childCopy, record);
           continue;
@@ -475,12 +532,12 @@
         if (child instanceof HTMLImageElement) {
           record.media = "image";
         } else if (child instanceof HTMLInputElement) {
-          if (!["checkbox", "radio"].includes(child.type)) throw new Error("SVG 暂不支持这个输入控件，请使用 PNG。");
+          if (!["checkbox", "radio"].includes(child.type)) throw svgError("SVG 暂不支持这个输入控件");
           record.media = "control";
           record.checked = child.checked;
           record.control = child.type;
         } else if (child instanceof HTMLSelectElement || child instanceof HTMLTextAreaElement) {
-          throw new Error("SVG 暂不支持这个表单控件，请使用 PNG。");
+          throw svgError("SVG 暂不支持这个表单控件");
         } else {
           record.clip = [record.style["overflow-x"], record.style["overflow-y"]]
             .some(value => ["hidden", "clip", "scroll", "auto"].includes(value));
@@ -501,6 +558,7 @@
     // A standalone chart uses the same sanitized vector import as an inline SVG.
     if (source instanceof SVGSVGElement) return { root: { ...root, kind: "icon" }, width, height };
     applyTransform(root, computed);
+    root.marker = listMarker(source, computed);
     if (source instanceof HTMLImageElement) root.media = "image";
     root.clip = [rootStyle["overflow-x"], rootStyle["overflow-y"]].some(value => ["hidden", "clip", "scroll", "auto"].includes(value));
     scenePseudo("::before", root);

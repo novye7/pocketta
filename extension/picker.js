@@ -38,9 +38,9 @@
       return /彩色/.test(reason) ? "彩色表情或文字无法保留原样。" : "部分文字无法保留原样。";
     }
     if (error?.fallback === "png") {
-      if (/位图/.test(reason)) return "选区里有图片无法保存为 SVG。";
-      if (/文字过多|节点过多|图片过大/.test(reason)) return "选区内容太多，无法完整保存为 SVG。";
-      if (/文字|标签/.test(reason)) return "保存为 SVG 可能会丢失部分文字。";
+      if (error.code === "svg-bitmap") return "选区里有图片无法保存为 SVG。";
+      if (error.code === "svg-size") return "选区内容太多，无法完整保存为 SVG。";
+      if (error.code === "svg-text") return "保存为 SVG 可能会丢失部分文字。";
       return "保存为 SVG 可能会改变这部分的外观。";
     }
     if (/图片尚未加载/.test(reason)) return "图片还没加载好，请稍后再试。";
