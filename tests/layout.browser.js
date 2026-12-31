@@ -25,11 +25,22 @@
         if (drawer.hasAttribute("data-open") !== open) ui().getElementById("more").click();
         await new Promise(requestAnimationFrame);
         await Promise.all(ui().getAnimations().map(animation => animation.finished));
+        // The drawer has a zero-duration visibility change with a delay.
+        // Some Chromium builds finish the height animation one frame earlier.
+        await wait(() => {
+          const visible = getComputedStyle(drawer.firstElementChild).visibility === "visible";
+          return visible === open && (open ? drawer.offsetHeight >= drawer.querySelector(".panel").offsetHeight : drawer.offsetHeight === 0);
+        });
         await new Promise(requestAnimationFrame);
         const bar = ui().getElementById("bar").getBoundingClientRect();
         assert(bar.left >= 0 && bar.right <= innerWidth && bar.top >= 0 && bar.bottom <= innerHeight, `${format} toolbar fits a 280px window with options ${open ? "open" : "closed"}`);
         const visible = [...ui().querySelectorAll("button")].filter(button => button.checkVisibility({visibilityProperty:true}));
-        assert(visible.every(button => { const rect = button.getBoundingClientRect(); return rect.left >= bar.left && rect.right <= bar.right && rect.top >= bar.top && rect.bottom <= bar.bottom; }), `${format} controls stay inside the toolbar with options ${open ? "open" : "closed"}`);
+        const outside = visible.filter(button => {
+          const rect = button.getBoundingClientRect();
+          return rect.left < bar.left || rect.right > bar.right || rect.top < bar.top || rect.bottom > bar.bottom;
+        });
+        const names = outside.map(button => button.id || button.dataset.value).join(", ");
+        assert(!outside.length, `${format} controls stay inside the toolbar with options ${open ? "open" : "closed"} (${names})`);
       }
     }
     // The SVG options are open, so every tooltip can be reached.
