@@ -10,7 +10,7 @@ import { scripts } from "./root-manifest.mjs";
 // Requires the agent-browser CLI and its Chromium installation; no npm packages.
 const root = fileURLToPath(new URL("../", import.meta.url));
 const names = process.argv.slice(2);
-const groups = ["renderer", "images", "picker", "state", "viewport", "meaning", "compatibility", "layout", "display", "fidelity", "extension", "image-access"];
+const groups = ["renderer", "images", "clipboard", "picker", "state", "viewport", "meaning", "compatibility", "layout", "display", "fidelity", "extension", "image-access"];
 const ratios = [1, 1.25, 1.5, 2];
 const tests = names.length ? names : groups;
 if (tests.some(name => !groups.includes(name))) throw new Error("Use " + groups.join(", "));

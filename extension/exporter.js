@@ -8,7 +8,8 @@
    *
    * options:
    *   format   "png" | "svg"
-   *   scale    1 | 2 | 3                 (PNG only)
+   *   scale    1 | 2 | 3                 (PNG pixels per CSS pixel)
+   *   includePNG  also rasterize the finished SVG for clipboard consumers
    *   surface  "page" | "transparent"    fill behind the component
    *   text     "live" | "outline"        SVG only: keep text, or convert it to paths
    *   signal   AbortSignal
@@ -17,11 +18,11 @@
    * An error carries `fallback: "png"` when the component is beyond the SVG
    * renderer but a PNG would still work, or `fallback: "live"` for outline-only limits.
    */
-  async function render(source, { format = "png", scale = 2, surface = "page", text = "live", signal, images } = {}) {
+  async function render(source, { format = "png", scale = 2, surface = "page", text = "live", includePNG = false, signal, images } = {}) {
     if (signal?.aborted) throw new DOMException("导出已取消", "AbortError");
     if (!(source instanceof HTMLElement || source instanceof SVGSVGElement) || !source.isConnected) throw new Error("选中的组件已不存在，请重新选择。");
     if (!["png", "svg"].includes(format)) throw new Error("不支持的导出格式。");
-    if (format === "png" && ![1, 2, 3].includes(scale)) throw new Error("请选择 1×、2× 或 3× 清晰度。");
+    if ((format === "png" || includePNG) && ![1, 2, 3].includes(scale)) throw new Error("请选择 1×、2× 或 3× 清晰度。");
     if (!["page", "transparent"].includes(surface)) throw new Error("不支持的背景选项。");
     if (!["live", "outline"].includes(text)) throw new Error("不支持的文字选项。");
     try {
@@ -33,6 +34,12 @@
         const result = globalThis.__chatgptUIExportSVG.render({
           scene: capture.scene, ambient: capture.ambient, surface, outline: text === "outline", signal
         });
+        if (includePNG) {
+          // No second capture, asset request or permission check. Resolve both
+          // representations together so cancellation cannot publish half an item.
+          const png = await globalThis.__chatgptUIExportRaster.render({ ...result, scale, signal });
+          result.png = png.blob;
+        }
         // Files keep their encoding declaration. Paste targets that parse
         // markup often only recognize a fragment starting with <svg>.
         const declaration = '<?xml version="1.0" encoding="UTF-8"?>\n';

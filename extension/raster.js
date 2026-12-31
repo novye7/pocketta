@@ -35,14 +35,7 @@
     return loaded.then(() => image);
   }
 
-  /**
-   * Renders the styled clone through the browser's own layout engine.
-   */
-  async function render({ clone, rules, ambient, surface = "page", scale = 2, width, height, signal }) {
-    assertActive(signal);
-    if (width * scale > MAX_DIMENSION || height * scale > MAX_DIMENSION || width * height * scale * scale > MAX_PIXELS) {
-      throw new Error("图片过大，请选择 1× 清晰度或缩小选取范围。");
-    }
+  function wrapClone(clone, rules, width, height) {
     const wrapper = document.createElement("div");
     wrapper.setAttribute("xmlns", "http://www.w3.org/1999/xhtml");
     wrapper.style.cssText = `width:${width}px;height:${height}px;overflow:hidden;`;
@@ -53,7 +46,17 @@
     }
     wrapper.append(clone);
     const html = new XMLSerializer().serializeToString(wrapper);
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><foreignObject width="100%" height="100%">${html}</foreignObject></svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><foreignObject width="100%" height="100%">${html}</foreignObject></svg>`;
+  }
+
+  // PNG exports use the styled clone. A companion PNG can instead be drawn
+  // directly from the self-contained vector, including its chosen background.
+  async function render({ clone, rules, svg, ambient, surface = "page", scale = 2, width, height, signal }) {
+    assertActive(signal);
+    if (width * scale > MAX_DIMENSION || height * scale > MAX_DIMENSION || width * height * scale * scale > MAX_PIXELS) {
+      throw new Error("图片过大，请选择 1× 清晰度或缩小选取范围。");
+    }
+    svg ??= wrapClone(clone, rules, width, height);
     assertActive(signal);
     const image = await bounded(decode(svg), signal, 15_000, "渲染超时，请缩小选取范围后重试。");
     assertActive(signal);

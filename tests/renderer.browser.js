@@ -166,6 +166,22 @@
     catch (error) { assert(error.message.includes("文字选项"), "Unknown text options fail explicitly"); }
     const svgPixels = await pixels(svgResult);
     assert(svgPixels.at(10,60)[3] === 0 && svgPixels.at(40,40).join() === "255,255,255,255", "SVG preserves transparent areas and opaque component surfaces");
+    assert(!svgResult.png && svgResult.svg.startsWith("<svg") && svgText.endsWith(svgResult.svg),
+      "SVG files expose the same fragment for copying without allocating a PNG");
+    for (const scale of [1, 2, 3]) {
+      const surface = scale === 2 ? "page" : "transparent";
+      const text = scale === 3 ? "outline" : "live";
+      const pair = await render(fixture, { format: "svg", includePNG: true, scale, surface, text });
+      const bitmap = await createImageBitmap(pair.png);
+      assert(pair.png.type === "image/png" && bitmap.width === scale * 240 && bitmap.height === scale * 160 &&
+        pair.width === 240 && pair.height === 160 && pair.svg.includes("<text") === (text === "live"),
+        `Companion PNG uses ${scale}x without changing SVG size or text mode`);
+      bitmap.close();
+      const raster = await pixels({ blob: pair.png });
+      assert(raster.at(10 * scale, 60 * scale).join() === (surface === "page" ? "244,244,244,255" : "0,0,0,0") &&
+        raster.at(40 * scale, 40 * scale).join() === "255,255,255,255",
+        `Companion PNG keeps ${surface} background and opaque surfaces at ${scale}x`);
+    }
     assert(fixture.outerHTML === beforeSVG, "SVG serialization does not alter the original component");
     svgDocument.documentElement.setAttribute("width","480");
     svgDocument.documentElement.setAttribute("height","320");
@@ -178,6 +194,8 @@
     fixture.style.height = "17000px";
     try {
       assert((await render(fixture,{format:"svg"})).height === 17000, "SVG is not restricted by the PNG canvas dimension limit");
+      const tooLarge = await render(fixture, {format:"svg", includePNG:true}).then(() => null, error => error);
+      assert(tooLarge?.message.includes("图片过大"), "Companion PNG has the same canvas limits as standalone PNG");
       try { await render(fixture,{format:"png"}); throw new Error("Expected PNG size rejection"); }
       catch (error) { assert(error.message.includes("图片过大"), "PNG retains its canvas size protection"); }
     } finally { fixture.style.height = "160px"; }
