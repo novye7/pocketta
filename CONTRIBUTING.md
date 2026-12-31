@@ -6,7 +6,7 @@
 
 分发时只打包 `extension/` 内的文件。清单以 `extension/manifest.json` 为准。修改后运行 `node scripts/root-manifest.mjs` 同步仓库根目录的清单，两份一起提交。`npm run check` 会检查它们是否一致。
 
-静态检查只需要 Node.js 和 npm。浏览器回归另外使用 agent-browser 及其 Chromium。以下组合已在 macOS、Node.js 24.x 上验证。
+静态检查只需要 Node.js 和 npm。浏览器回归另外使用 agent-browser 及其 Chromium。测试会启动独立的 Chrome 进程，即使设置了无界面模式，在 macOS 上仍可能有窗口弹出。以下组合已在 macOS、Node.js 24.x 上验证。
 
 ```sh
 npm run check
@@ -32,9 +32,16 @@ npm run test:browser
 
 ## 代码从哪里读起
 
+- [background.mjs](extension/background.mjs) 处理工具栏、快捷键和悬浮按钮的启动请求。页面常驻脚本由清单声明，按需注入的模块按 [modules.mjs](extension/modules.mjs) 中的顺序执行。演示页和浏览器测试共用该顺序。扩展脚本从运行时清单读取版本，发版时同步修改 `package.json` 和扩展清单即可，再生成根目录清单。
 - [components.js](extension/components.js) 识别组件、父子选区和选择位置。[picker.js](extension/picker.js) 管理工具条与交互。
 - [exporter.js](extension/exporter.js) 是两种格式的公共入口。[capture.js](extension/capture.js) 采集布局、资源和当前表单状态。
 - [raster.js](extension/raster.js) 通过浏览器排版生成 PNG。[native-svg.js](extension/native-svg.js) 组合原生矢量元素，[vector-source.js](extension/vector-source.js) 处理已有 SVG 和图表标签，[outline.js](extension/outline.js) 处理文字转曲。
+
+## 适配新的 ChatGPT 页面
+
+先确认回复容器如何标识、组件节点是否仍有 `data-d-component`。在 `components.js` 的 `ROOTS` 中添加回复选择器和稳定的消息 ID 属性，避免依赖界面语言、生成的 CSS 类名或聊天内容。用最小 HTML 夹具覆盖悬停、父子选区、回复重新挂载，以及相邻用户消息和普通正文不会被误选。若新容器嵌套旧容器，还要检查上下切换的顺序和去重。
+
+渲染问题可用同一选区分别导出 PNG 和 SVG。PNG 依赖浏览器排版，SVG 依赖对图形和文字的独立重建。对无法可靠矢量化的效果，保留明确的 PNG 回退。提交报告时分开说明本地夹具和真实页面的结果，注明是否登录、是否为分享页，并移除消息 ID 和私人内容。
 
 ## 报告导出问题
 

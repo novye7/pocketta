@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const VERSION = "0.1.0";
+  const VERSION = globalThis.chrome?.runtime?.getManifest?.().version ?? "standalone";
   if (globalThis.__chatgptUIExportComponents?.version === VERSION) return;
 
   // ChatGPT renders an intelligent UI response as one tree of typed nodes
@@ -9,8 +9,12 @@
   // everything that is not prose, an inline part, or a piece of a table.
   // Shared conversations can mount several DIL sections in an assistant
   // turn. Use the turn's id, independent of section labels and CSS classes.
-  const TURN = '[data-message-role="assistant"][id]';
-  const ROOT = `[data-dil-message-id], ${TURN}`;
+  const ROOTS = [
+    { match: "[data-dil-message-id]", id: "data-dil-message-id" },
+    { match: '[data-message-role="assistant"][id]', id: "id" },
+    { match: '[data-message-author-role="assistant"][data-message-id]', id: "data-message-id" }
+  ];
+  const ROOT = ROOTS.map(source => source.match).join(", ");
   const NODES = "[data-d-component], table";
   const PROSE_TYPES = new Set([
     "text", "title", "caption", "blockquote", "list", "list-item", "divider", "math", "code", "icon",
@@ -43,7 +47,8 @@
 
   function isVisible(node) {
     const rect = node.getBoundingClientRect();
-    return rect.width >= MIN_WIDTH && rect.height >= MIN_HEIGHT;
+    return rect.width >= MIN_WIDTH && rect.height >= MIN_HEIGHT &&
+      node.checkVisibility?.({ visibilityProperty: true, opacityProperty: true }) !== false;
   }
 
   function sameBox(a, b) {
@@ -130,15 +135,15 @@
     for (let current = node; current; current = parent(current)) {
       path.unshift(children(parent(current) || root).indexOf(current));
     }
-    const message = root.getAttribute("data-dil-message-id");
-    return message ? { message, path } : { message: root.id, turn: true, path };
+    const { match, id } = ROOTS.find(source => root.matches(source.match));
+    const value = root.getAttribute(id);
+    if (!value) return null;
+    return { selector: `${match}[${id}="${CSS.escape(value)}"]`, path };
   }
 
   function resolve(key) {
-    if (!key?.message) return null;
-    let node = key.turn ? document.getElementById(key.message)
-      : document.querySelector(`[data-dil-message-id="${CSS.escape(key.message)}"]`);
-    if (key.turn && !node?.matches(TURN)) return null;
+    if (!key?.selector) return null;
+    let node = document.querySelector(key.selector);
     for (const index of key.path) node = node && children(node)[index];
     return node && isComponent(node) ? node : null;
   }
@@ -151,9 +156,9 @@
     for (let text = walker.nextNode(); text; text = walker.nextNode()) {
       if (!text.data.trim()) continue;
       const block = text.parentElement.closest("[data-d-text-flow], th, td") || text.parentElement;
-      return (node.contains(block) ? block.textContent : text.data).replace(/\s+/g, " ").trim().slice(0, 48);
+      return (node.contains(block) ? block.textContent : text.data).replace(/\s+/g, " ").trim();
     }
-    return "";
+    return node.getAttribute("alt") || node.getAttribute("aria-label") || "";
   }
 
   globalThis.__chatgptUIExportComponents = Object.freeze({

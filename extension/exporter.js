@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const VERSION = "0.1.0";
+  const VERSION = globalThis.chrome?.runtime?.getManifest?.().version ?? "standalone";
   if (globalThis.__chatgptUIExportRenderer?.version === VERSION) return;
 
   /**

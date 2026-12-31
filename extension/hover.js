@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const VERSION = "0.1.0";
+  const VERSION = globalThis.chrome?.runtime?.getManifest?.().version ?? "standalone";
   const demo = document.currentScript?.hasAttribute("data-pocketta-demo");
   if (!demo && location.origin !== "https://chatgpt.com") return;
   const existing = globalThis.__chatgptUIExportHover;

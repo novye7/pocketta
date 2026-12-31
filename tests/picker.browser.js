@@ -2,9 +2,8 @@
 // fixture that imitates ChatGPT's markup, including turns that are only in the
 // document while they are near the window.
 //
-// Evaluate on a chatgpt.com document without a conversation, after every
-// extension script except background.js (components, hover, color, capture,
-// outline, native-svg, raster, exporter, picker). Returns the passed checks.
+// Evaluate on an empty chatgpt.com document after loading the content scripts
+// in injection order. Returns the passed checks.
 (async () => {
   const checks = [];
   const assert = (value, message) => {
@@ -145,13 +144,20 @@
         <div data-d-component="spacer" style="height:60px"></div>
         <div data-dil-message-id="nested">${table("fx-nested")}</div>
         <section><table id="fx-direct" data-d-component="table" style="width:200px;height:50px"><tbody data-d-component="table-section"><tr><td>Row</td></tr></tbody></table></section>
+      </li>
+      <li data-message-author-role="assistant" data-message-id="reply.3">
+        <div style="visibility:hidden">${card("fx-hidden", "Hidden", [])}</div>
+        ${card("fx-author", "Answer", [])}
       </li>`;
     host.append(transcript);
-    assert(C.all().map(node => node.id).join() === "fx-a,fx-b,fx-role,fx-nested,fx-direct" &&
+    assert(C.all().map(node => node.id).join() === "fx-a,fx-b,fx-role,fx-nested,fx-direct,fx-author" &&
       !C.top($("fx-user")) && C.top($("fx-direct").querySelector("td")) === $("fx-direct"),
       "Assistant turns include typed tables, skip user content and spacers, and count nested DIL messages once");
     const turnKey = C.keyOf($("fx-role-0"));
+    const authorKey = C.keyOf($("fx-author"));
     transcript.innerHTML = transcript.innerHTML;
+    assert(C.resolve(authorKey) === $("fx-author") && !C.top($("fx-hidden")),
+      "Author-role messages remount by message id and ignore hidden components");
     assert(C.resolve(turnKey) === $("fx-role-0") && C.top($("fx-role-0")) === $("fx-role"),
       "A shared conversation retains the selected part when its assistant turn remounts");
     transcript.remove();
@@ -217,6 +223,13 @@
     checks.push("↑ ↓ j k move between components; ← at the outermost level says so");
     assert(key("s") && format() === "svg" && key("p") && format() === "png", "s and p switch the format");
     assert(!key("a") && !key("r", { metaKey: true }) && picker.active, "Keys the picker does not use are left to the page");
+    const editor = document.createElement("div");
+    editor.contentEditable = "true";
+    host.append(editor);
+    assert(["Enter", "ArrowLeft", "c", "p", "s"].every(key => editor.dispatchEvent(
+      new KeyboardEvent("keydown", { key, ctrlKey: key === "c", bubbles: true, cancelable: true })
+    )), "The picker leaves editing and copying in the ChatGPT composer alone");
+    editor.remove();
 
     // ---- export --------------------------------------------------------------
     key("Enter");
@@ -362,6 +375,20 @@
     assert(document.activeElement?.id === "pocketta", "The shortcut opens on the component nearest the middle of the window");
     picker.toggle();
     assert(!picker.active && document.activeElement === composer, "The shortcut closes it again and focus returns to where it was");
+    await wait(250);
+    const title = $("fx-a").querySelector("b");
+    title.textContent = "CON";
+    picker.open($("fx-a"));
+    await until(selected("fx-a"), "select filename fixture");
+    key("Enter");
+    await exported("download", 7);
+    assert(downloads.at(-1).name === "_CON.png", "A Windows device name is safe to download");
+    title.textContent = "A".repeat(39) + "📊 Chart";
+    key("Enter");
+    await exported("download", 8);
+    assert(downloads.at(-1).name === "A".repeat(39) + "📊.png", "Truncating a filename preserves supplementary characters");
+    title.textContent = "卡片 A";
+    picker.close();
     await wait(250);
     picker.toggle();
     await until(selected("fx-b"), "picker reopens");

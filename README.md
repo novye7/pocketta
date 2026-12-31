@@ -166,7 +166,7 @@ SVG 导出只接受能画成矢量的内容。选区里有照片，或者用到�
 
 ## 实现思路
 
-- **识别组件。** Pocketta 在带有 `data-dil-message-id` 的回复区或带有消息 ID 的 `data-message-role="assistant"` 回复中查找 `data-d-component` 节点，排除正文、行内元素、占位符和表格内部的行列。表格选取实际的 `table` 元素。
+- **识别组件。** Pocketta 在带有 `data-dil-message-id` 的回复区或带消息 ID 和助手角色标记的回复中查找 `data-d-component` 节点，排除正文、行内元素、占位符和表格内部的行列。表格选取实际的 `table` 元素。
 - **导出 PNG。** 交给浏览器自己的排版引擎：克隆组件，固化计算后的样式，把图片内嵌进去，再经由 SVG 的 `foreignObject` 画到 Canvas 上。
 - **导出 SVG。** 不借助 `foreignObject`，而是测量页面上每个盒子和每个字符的位置，用路径、渐变、裁剪和 `<text>` 重新画一遍。页面里原有的 SVG 图标和图表，筛出静态图元后直接搬进来。
 - **文字转轮廓。** 不需要字体文件：每个字形先用页面的字体画到 Canvas 上，再沿着边缘描成路径。

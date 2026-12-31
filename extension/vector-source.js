@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const VERSION = "0.1.0";
+  const VERSION = globalThis.chrome?.runtime?.getManifest?.().version ?? "standalone";
   if (globalThis.__pockettaVectorSource?.version === VERSION) return;
   const NS = "http://www.w3.org/2000/svg";
   const tags = new Set("svg g defs symbol use path rect circle ellipse line polyline polygon linearGradient radialGradient stop clipPath title desc text tspan".split(" "));

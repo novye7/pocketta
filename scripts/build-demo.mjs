@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { scripts } from "./root-manifest.mjs";
 
 const root = new URL("../", import.meta.url);
 const output = new URL("dist/demo/", root);
@@ -23,8 +24,7 @@ async function asset(name, extension, content) {
   return "./" + path;
 }
 
-const modules = ["components", "color", "capture", "outline", "vector-source", "native-svg", "raster", "exporter", "picker", "hover"];
-const engine = (await Promise.all(modules.map(name => read(`extension/${name}.js`)))).join("\n");
+const engine = (await Promise.all(scripts.map(file => read(`extension/${file}`)))).join("\n");
 const glass = await read("demo/glass.js");
 for (const [template, entry] of [["index", "site"], ["conversation", "conversation"]]) {
   const source = await read(`demo/${entry}.js`);

@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { testExtension } from "./test-extension.mjs";
+import { scripts } from "./root-manifest.mjs";
 
 // Requires the agent-browser CLI and its Chromium installation; no npm packages.
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -23,8 +24,8 @@ function fixtures(tests) {
   call(["open", "https://chatgpt.com/ui-export-test"]);
   call(["set", "viewport", "1280", "900"]);
   evaluate(`document.open(); document.write('<!doctype html><html><head><meta charset="utf-8"><title>UI exporter regression</title></head><body></body></html>'); document.close();`);
-  for (const file of ["components", "hover", "color", "capture", "outline", "vector-source", "native-svg", "raster", "exporter", "picker"]) {
-    evaluate(readFileSync(new URL(`../extension/${file}.js`, import.meta.url), "utf8"));
+  for (const file of scripts) {
+    evaluate(readFileSync(new URL(`../extension/${file}`, import.meta.url), "utf8"));
   }
   for (const name of tests) {
     if (name === "fidelity") {

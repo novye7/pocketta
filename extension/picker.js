@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const VERSION = "0.1.0";
+  const VERSION = globalThis.chrome?.runtime?.getManifest?.().version ?? "standalone";
   const demo = document.currentScript?.hasAttribute("data-pocketta-demo");
   if (!demo && location.origin !== "https://chatgpt.com") return;
   // Set by the hover button: the component to start with.
@@ -81,7 +81,7 @@
 
       .bar { position:fixed; left:0; top:0; display:flex; flex-direction:column; max-width:calc(100vw - 24px); padding:6px; border-radius:18px; outline:none; pointer-events:auto;
         background:var(--surface); -webkit-backdrop-filter:blur(20px) saturate(1.8); backdrop-filter:blur(20px) saturate(1.8); border:1px solid var(--line); box-shadow:var(--shadow);
-        color:var(--fg); font:500 13px/1.2 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif; -webkit-font-smoothing:antialiased;
+        color:var(--fg); font:500 13px/1.2 system-ui,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif; -webkit-font-smoothing:antialiased;
         user-select:none; -webkit-user-select:none; opacity:0; translate:0 6px; transition:opacity .2s ease,translate .28s cubic-bezier(.2,.9,.3,1); }
       .bar[data-on] { opacity:1; translate:0 0; }
       .bar { background-image:linear-gradient(160deg,#ffffff1c,transparent 55%); box-shadow:inset 0 1px 1px #ffffff55,var(--shadow); }
@@ -294,7 +294,7 @@
     };
     const keyText = node => {
       const key = Components.keyOf(node);
-      return key ? `${key.turn ? "turn" : "dil"}/${key.message}/${key.path.join(".")}` : "";
+      return key ? `${key.selector}/${key.path.join(".")}` : "";
     };
 
     // The selection, found again if ChatGPT re-rendered it.
@@ -727,8 +727,11 @@
     // ---- export -------------------------------------------------------------
 
     function fileName(node, extension) {
-      const base = Components.title(node).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").replace(/^[\s.]+|[\s.]+$/g, "").slice(0, 40).trim();
-      return `${base || "chatgpt-ui"}.${extension}`;
+      const title = Components.title(node).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").replace(/^[\s.]+/, "");
+      // Keep surrogate pairs intact and avoid reserved Windows device names.
+      const base = Array.from(title).slice(0, 40).join("").replace(/[\s.]+$/, "") || "chatgpt-ui";
+      const reserved = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(base);
+      return `${reserved ? "_" : ""}${base}.${extension}`;
     }
 
     function download(result, node) {
@@ -984,6 +987,9 @@
       };
       const key = event.key;
       if (event.isComposing || event.defaultPrevented) return;
+      // Tab or page scripts can move focus out of the picker without a click.
+      if (!inside(event) && origin instanceof HTMLElement &&
+          (origin.isContentEditable || origin.closest('input, textarea, select, [role="textbox"]'))) return;
       if (key === "Escape") { take(); return close(); }
       if (event.altKey) return;
       if (event.metaKey || event.ctrlKey) {

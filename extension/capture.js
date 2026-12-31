@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const VERSION = "0.1.0";
+  const VERSION = globalThis.chrome?.runtime?.getManifest?.().version ?? "standalone";
   if (globalThis.__chatgptUIExportCapture?.version === VERSION) return;
 
   const MAX_NODES = 8_000;

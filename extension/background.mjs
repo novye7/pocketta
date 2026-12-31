@@ -1,12 +1,10 @@
-"use strict";
-// The hover button is a content script; the picker is injected on first use.
-const HOVER = chrome.runtime.getManifest().content_scripts[0].js;
-const PICKER = ["color.js", "capture.js", "outline.js", "vector-source.js", "native-svg.js", "raster.js", "exporter.js", "picker.js"];
-// executeScript resolves from the loaded directory. The modules always sit
-// next to this worker, whether Chrome loaded the repository or extension/.
-const FILES = [...HOVER, ...PICKER.map(file => new URL(file, self.location.href).pathname.slice(1))];
-const SITE = "https://chatgpt.com/*";
-const TITLE = "Pocketta";
+import { scriptsFor } from "./modules.mjs";
+
+const manifest = chrome.runtime.getManifest();
+const HOVER = manifest.content_scripts[0].js;
+const FILES = scriptsFor(manifest);
+const SITE = manifest.host_permissions[0];
+const TITLE = manifest.name;
 
 async function start(tab) {
   try {

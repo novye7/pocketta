@@ -43,6 +43,7 @@
     "128": "extension/icons/128.png"
   },
   "background": {
-    "service_worker": "extension/background.js"
+    "service_worker": "extension/background.mjs",
+    "type": "module"
   }
 }

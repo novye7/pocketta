@@ -1,24 +1,24 @@
 import assert from "node:assert/strict";
-import { access, readFile } from "node:fs/promises";
-import { forRepository, rootManifest } from "./root-manifest.mjs";
+import { access, readFile, readdir } from "node:fs/promises";
+import { scriptsFor } from "../extension/modules.mjs";
+import { forRepository, manifest, rootManifest, scripts } from "./root-manifest.mjs";
+
 const root = new URL("../extension/", import.meta.url);
-const manifest = JSON.parse(await readFile(new URL("manifest.json", root), "utf8"));
-assert.deepEqual(JSON.parse(await readFile(rootManifest, "utf8")), forRepository(manifest),
-  "Root manifest is stale. Run node scripts/root-manifest.mjs");
+const repo = JSON.parse(await readFile(rootManifest, "utf8"));
+assert.deepEqual(repo, forRepository(manifest), "Root manifest is stale. Run node scripts/root-manifest.mjs");
+assert.deepEqual(scriptsFor(repo), scripts.map(file => "extension/" + file));
 const pkg = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
 assert.equal(manifest.version, pkg.version);
 assert.equal(manifest.manifest_version, 3);
 assert.deepEqual(manifest.permissions, ["scripting", "storage"]);
 assert.deepEqual(manifest.host_permissions, ["https://chatgpt.com/*"]);
 assert.equal(manifest.action.default_popup, undefined);
-const background = await readFile(new URL(manifest.background.service_worker, root), "utf8");
-const list = name => JSON.parse(new RegExp(`const ${name} = (\\[[^\\]]*\\]);`).exec(background)[1]);
-const hover = manifest.content_scripts[0].js;
-const picker = list("PICKER");
-assert.deepEqual(hover, ["components.js", "hover.js"]);
-assert.deepEqual(picker, ["color.js", "capture.js", "outline.js", "vector-source.js", "native-svg.js", "raster.js", "exporter.js", "picker.js"]);
-assert.deepEqual(manifest.content_scripts, [{ matches: ["https://chatgpt.com/*"], js: hover, run_at: "document_idle" }]);
-const scripts = [...hover, ...picker];
-for (const file of scripts) assert.match(await readFile(new URL(file, root), "utf8"), new RegExp(`VERSION = "${pkg.version}"`), `${file} version`);
-await Promise.all([manifest.background.service_worker, ...Object.values(manifest.icons), ...Object.values(manifest.action.default_icon), ...scripts].map(file => access(new URL(file, root))));
-console.log("Manifest and packaged files checked.");
+assert.equal(manifest.background.type, "module");
+assert.deepEqual(manifest.content_scripts, [{
+  matches: manifest.host_permissions, js: ["components.js", "hover.js"], run_at: "document_idle"
+}]);
+assert.equal(scripts.at(-1), "picker.js");
+assert.deepEqual([...scripts].sort(), (await readdir(root)).filter(file => file.endsWith(".js")).sort());
+const assets = [manifest.background.service_worker, ...Object.values(manifest.icons), ...Object.values(manifest.action.default_icon)];
+await Promise.all(assets.map(file => access(new URL(file, root))));
+console.log("Both manifests and packaged files checked.");
