@@ -6,17 +6,18 @@
 
 分发时只打包 `extension/` 内的文件。清单以 `extension/manifest.json` 为准。修改后运行 `node scripts/root-manifest.mjs` 同步仓库根目录的清单，两份一起提交。`npm run check` 会检查它们是否一致。
 
-静态检查只需要 Node.js 和 npm。浏览器回归另外使用 agent-browser 及其 Chromium。测试会启动独立的 Chrome 进程，即使设置了无界面模式，在 macOS 上仍可能有窗口弹出。以下组合已在 macOS、Node.js 24.x 上验证。
+静态检查只需要 Node.js 和 npm。浏览器回归另外使用 agent-browser 及其 Chrome。测试会启动独立的 Chrome 进程，即使设置了无界面模式，在 macOS 上仍可能有窗口弹出。建议使用与持续集成相同的 Node.js 24.x 和以下工具版本。
 
 ```sh
 npm run check
+npm run build:demo
 
 npm install --global agent-browser@0.41.1
 agent-browser install
 npm run test:browser
 ```
 
-可单独运行一组，例如 `npm run test:browser -- renderer`。测试脚本使用独立浏览器会话，拦截测试页请求并注入本地夹具，无需登录 ChatGPT。
+可单独运行一组，例如 `npm run test:browser -- renderer`。测试脚本使用独立浏览器会话，拦截测试页请求并注入本地夹具，无需登录 ChatGPT。请确保命令行能找到 agent-browser。Windows 支持 npm 全局安装和项目本地安装。精简版 Linux 系统需要先安装 Chrome 运行依赖和中文字体，Ubuntu 可用 `sudo apt-get install fonts-noto-cjk` 补齐字体。
 
 | 测试组 | 验收内容 |
 | --- | --- |
@@ -29,12 +30,13 @@ npm run test:browser
 | `meaning` | 前景数字、图层隔离、多边形、编号、省略、双向文字和备用格式检查 |
 | `compatibility` | 三种回复结构、缺失标记、表格和独立图表、用户消息排除、手动点选和本机检查 |
 | `layout` | 窄屏布局、选项开合、导出尺寸变化 |
-| `fidelity` | 在 1×、2× 下对照 DOM 截图和导出 SVG，覆盖圆角、边框、平移、旋转装饰、文字和列表 |
-| `extension` | 用独立 Chrome 会话验证两种安装目录，以及已打开的页面仍保留旧脚本时原地更新扩展，检查 PNG 和 SVG 文件及图标提示 |
+| `display` | 在 1×、1.25×、1.5×、2× 下验证中文、英文、符号、表情、延迟加载字体、三档 PNG 和两种 SVG |
+| `fidelity` | 在相同的四档像素密度下对照 DOM 截图和导出 SVG，覆盖圆角、边框、平移、旋转装饰、文字和列表 |
+| `extension` | 在独立 Chrome 中验证两种安装目录、原地更新、快捷键注册和含中文及空格的路径，检查实际下载的 PNG、可编辑 SVG、转曲 SVG 和图标提示 |
 
 `picker`、`state`、`viewport` 和 `image-access` 使用浏览器的 `ClipboardItem`，模拟系统剪贴板的写入接口。它们能验证写入时机、数据类型和内容，无法验证系统授权或粘贴目标的兼容性。
 
-视觉回归将参考截图、差异图和 JSON 报告写入本地 `.scratchpad/`。修复绘制偏差时，请用最小组件复现，并用浏览器原始截图作为参照。
+每次浏览器回归都会打印本地报告目录 `.scratchpad/browser-report-*/`。视觉回归在其中的 `visual/` 保存参考截图、差异图和 JSON 报告。修复绘制偏差时，请用最小组件复现，并用浏览器原始截图作为参照。平台、报告文件和桌面验收步骤见[兼容性说明](docs/compatibility.md)。
 
 ## 代码从哪里读起
 
@@ -68,7 +70,7 @@ npm run test:browser
 [工作流](.github/workflows/compatibility.yml) 在默认分支每天 UTC 01:17（北京时间 09:17）运行。仓库变量 `POCKETTA_MONITOR_ENABLED` 设为 `true` 时才启用每日检查。可从 Actions 手动运行。手动运行默认只写摘要，选择 `notify` 才会在默认分支更新 Issue。GitHub 可能延迟、跳过或停用定时任务，排查漏跑时先查看 Actions 的运行历史。
 
 - 固定样例与推送时共用 [扩展检查](.github/workflows/check.yml)。保留旧版丢失回复标记的最小复现。两栏卡片、语义表格、矢量图和纯文本见 [兼容性样例](tests/compatibility.browser.js)，表单状态与不可读取图片见 [渲染样例](tests/renderer.browser.js)，交互与滚动见 [选取样例](tests/picker.browser.js)。
-- 推送和拉取请求默认在 Intel macOS 上检查，每日监测使用 Ubuntu。如果某种运行机一直排队，可在 Actions 的 Extension checks 中手动选择 Intel macOS、Apple 芯片 macOS 或 Ubuntu。没有分配到运行机时，扩展测试还未开始。
+- 推送和拉取请求在 Windows、Apple 芯片 macOS 和 Ubuntu 上检查，每周另有一次包含 Intel macOS 的四环境检查。每日监测只使用 Ubuntu。可以在 Actions 的 Extension checks 中手动选择全部或单个环境。排队中的任务尚未开始测试。
 - 线上检查使用 [公开测试对话](scripts/compatibility/pages.mjs)。仅加入获准公开、可用于兼容性验证的链接。浏览器以未登录状态打开页面，不提交消息，不绕过验证，不向日志写入回答、截图或下载文件名。临时导出文件在检查后删除。不要提供个人登录凭据。
 - 在本机用 `node scripts/compatibility/run.mjs development extension` 测试当前扩展。若已准备好发行版源码，使用 `node scripts/compatibility/run.mjs release 路径`，该目录须包含发行版的 manifest。每次商店更新后，应同步更新工作流中第二次 checkout 的提交号，并核对源码与上架包。这里加载的是解压版扩展，商店安装和更新另行验收。
 - 表锁、Attention 两页检查指定图示，其余三页检查表格。先确认对话文字和目标位置，再验证悬停、选区、PNG 解码与 SVG 内容。每页验证一个代表性目标。若固定样例出现故障，优先排查插件或测试环境。链接失效、登录要求、遮挡和超时会单列，不会触发“插件已恢复”的结论。

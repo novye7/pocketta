@@ -5,7 +5,7 @@ import { waitForDownload } from "./download.mjs";
 
 // Exercise Chrome's actual content scripts, worker and downloads. The renderer
 // fixtures run in the page world and cannot detect packaging errors.
-export async function testExtension(root, run, session) {
+export async function testExtension(root, run, session, captureFailure) {
   const url = "https://chatgpt.com/ui-export-test";
   mkdirSync(join(root, ".scratchpad"), { recursive: true });
   const artifacts = mkdtempSync(join(root, ".scratchpad", "extension-test-"));
@@ -126,6 +126,9 @@ export async function testExtension(root, run, session) {
         console.log("extension: local self-check and manual SVG export without ChatGPT markers");
       }
       console.log(`extension (${directory}): loaded, selected, downloaded PNG and ${outlined ? "outlined" : "editable"} SVG`);
+    } catch (error) {
+      captureFailure(call);
+      throw error;
     } finally {
       call(["close"]);
     }

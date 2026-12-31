@@ -14,7 +14,7 @@ async (ratio, fontURL) => {
   const xml = async blob => new DOMParser().parseFromString(await blob.text(), "image/svg+xml");
   const svg = async text => xml((await render(card, { format: "svg", text })).blob);
   const face = new FontFace("PockettaLate", "url(" + fontURL + ")");
-  try {
+  async function exercise() {
     await document.fonts.ready;
     const ctx = document.createElement("canvas").getContext("2d");
     // Distinguish CJK rendering from two identical missing-glyph boxes.
@@ -67,9 +67,9 @@ async (ratio, fontURL) => {
     await document.fonts.ready;
     const after = await paths();
     check(after !== fallback && during === after, "Loading a font invalidates outlines cached for the fallback");
-    return checks;
-  } finally {
-    card.remove();
-    document.fonts.delete(face);
   }
+  await exercise();
+  card.remove();
+  document.fonts.delete(face);
+  return checks;
 }

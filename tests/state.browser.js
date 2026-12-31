@@ -50,7 +50,7 @@
       globalThis.fetch = fetch;
     }
   };
-  try {
+  async function exercise() {
     HTMLAnchorElement.prototype.click = function () { files.push({ name: this.download, url: this.href }); };
     navigator.clipboard.write = async ([item]) => copies.push(await item.getType(item.types[0]));
     set("A", "B");
@@ -127,13 +127,16 @@
     await paused(() => { pending = renderer.render(node).catch(error => error); }, () => { box.checked = true; });
     check((await pending).code === "changed", "A programmatic control change invalidates capture without a DOM mutation");
     check((await save()).includes("Report!!!!"), "After cancellation the current state can be saved cleanly");
+  }
+  try {
+    await exercise();
+    picker.close();
+    reply.remove();
     return checks;
   } finally {
-    picker.close();
     HTMLAnchorElement.prototype.click = click;
     navigator.clipboard.write = write;
     globalThis.fetch = fetch;
     URL.revokeObjectURL(url);
-    reply.remove();
   }
 })()

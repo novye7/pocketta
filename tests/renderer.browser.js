@@ -42,7 +42,7 @@
     bitmap.close?.();
     return { at: (x, y) => [...context.getImageData(x, y, 1, 1).data], data: context.getImageData(0, 0, canvas.width, canvas.height).data };
   };
-  try {
+  async function exercise() {
     const clear = await render(fixture, { scale: 1, surface:"transparent" });
     const clearPixels = await pixels(clear);
     assert(clear.width === 240 && clear.height === 160, "Transparent PNG excludes external margins");
@@ -315,8 +315,8 @@
       try { await citationRender(format); throw new Error("Missing image should fail"); }
       catch (error) { assert(error.message.includes("图片"), format + " never hides an unavailable content image"); }
     }
-    return checks;
-  } finally {
-    host.remove();
   }
+  await exercise();
+  host.remove();
+  return checks;
 })();

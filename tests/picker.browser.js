@@ -124,7 +124,7 @@
     await until(() => downloads.length + clipboard.length === count && !ui(button).disabled, `export ${count} finishes`, 15000);
   };
 
-  try {
+  async function exercise() {
     // The picker opens when its script loads; start from a closed one.
     picker.close();
     await wait(250);
@@ -519,10 +519,13 @@
     key("ArrowUp");
     await until(selected("fx-d"), "↑ from nowhere finds the nearest component above", 12000);
     checks.push("From an empty stretch, ↑ jumps to the nearest component above");
-    return checks;
-  } finally {
+  }
+  try {
+    await exercise();
     picker.close();
     host.remove();
+    return checks;
+  } finally {
     globalThis.chrome = original.chrome;
     HTMLAnchorElement.prototype.click = original.click;
     if (navigator.clipboard) {

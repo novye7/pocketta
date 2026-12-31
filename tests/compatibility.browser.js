@@ -15,7 +15,7 @@
   const targets = () => C.all().filter(node => host.contains(node)).map(node => node.id).join();
   picker.close();
   document.body.append(host);
-  try {
+  async function exercise() {
     host.innerHTML = '<article data-dil-message-id="legacy">' + card + '</article>';
     const reply = host.firstElementChild;
     check(targets() === "locks", "Original DIL reply");
@@ -106,9 +106,9 @@
     } finally {
       navigator.clipboard.writeText = previous;
     }
-    return checks;
-  } finally {
-    picker.close();
-    host.remove();
   }
+  await exercise();
+  picker.close();
+  host.remove();
+  return checks;
 })()

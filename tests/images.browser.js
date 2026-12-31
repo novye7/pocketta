@@ -21,7 +21,7 @@
   const svg = color => '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect fill="' + color + '" width="24" height="24"/></svg>';
   const imageURL = color => "data:image/svg+xml," + encodeURIComponent(svg(color));
   const url = URL.createObjectURL(new Blob([svg("red")], { type: "image/svg+xml" }));
-  try {
+  async function exercise() {
     const picture = document.createElement("picture");
     const source = document.createElement("source");
     source.srcset = imageURL("blue");
@@ -127,10 +127,13 @@
     } finally {
       HTMLCanvasElement.prototype.toBlob = toBlob;
     }
+  }
+  try {
+    await exercise();
+    card.remove();
     return checks;
   } finally {
     globalThis.fetch = originalFetch;
     URL.revokeObjectURL(url);
-    card.remove();
   }
 })()

@@ -1,4 +1,5 @@
 import { browser } from "./agent-browser.mjs";
+import { browserReport } from "./browser-report.mjs";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,17 +14,21 @@ const groups = ["renderer", "images", "picker", "state", "viewport", "meaning", 
 const ratios = [1, 1.25, 1.5, 2];
 const tests = names.length ? names : groups;
 if (tests.some(name => !groups.includes(name))) throw new Error("Use " + groups.join(", "));
-const session = browser(["session", "id", "--scope", "worktree", "--prefix", "uikit-regression"], { cwd: root }).trim();
+const report = browserReport(root, tests);
+let session;
 const call = (args, input, env = process.env, name = session) =>
   browser(["--session", name, ...args], { cwd: root, input, env });
 const evaluate = code => call(["eval", "--stdin"], code);
 function fixtures(tests) {
   call(["open"]);
+  report.environment.browser = evaluate("navigator.userAgent").match(/(?:HeadlessChrome|Chrome)\/[\d.]+/)?.[0];
   // Intercept before navigation, so fixtures never fetch a real conversation.
   call(["network", "route", "https://chatgpt.com/ui-export-test", "--body", "{}"]);
   if (tests.includes("images")) call(["network", "route", "https://*.example.test/*", "--abort"]);
   for (const name of tests) {
-    // Each suite needs a fresh document, isolated event handlers and settings.
+    report.begin(name);
+    // Each suite gets a fresh document. Fixtures remove their DOM on success
+    // and leave it intact on failure until the runner takes a screenshot.
     call(["open", "https://chatgpt.com/ui-export-test"]);
     call(["set", "viewport", "1280", "900", "1"]);
     evaluate(`document.open(); document.write('<!doctype html><html><head><meta charset="utf-8"><title>UI exporter regression</title></head><body></body></html>'); document.close();`);
@@ -34,20 +39,27 @@ function fixtures(tests) {
       const font = readFileSync(join(root, "demo/media/inter-pocketta-750.woff2")).toString("base64");
       const test = readFileSync(join(root, "tests/display.browser.js"), "utf8");
       for (const ratio of ratios) {
+        report.begin(`display ${ratio}x`);
         call(["set", "viewport", "1280", "900", String(ratio)]);
         const checks = JSON.parse(evaluate(`(${test})(${ratio}, "data:font/woff2;base64,${font}")`));
+        report.record(checks.length);
         console.log(`display ${ratio}x: ${checks.length} checks passed`);
       }
       continue;
     }
     if (name === "fidelity") {
+      // The initial picker fades out after close(). Its last frames would
+      // otherwise overlap the bottom row of the reference screenshot.
+      evaluate("globalThis.__chatgptUIExportPicker.close()");
+      call(["wait", "--fn", '!document.getElementById("pocketta")']);
       evaluate(readFileSync(new URL("../tests/fidelity.browser.js", import.meta.url), "utf8"));
-      const artifacts = join(root, ".scratchpad", `${new Date().toISOString().slice(0, 10)}-svg-fidelity`);
+      const artifacts = join(report.directory, "visual");
       mkdirSync(artifacts, { recursive: true });
       console.log(`fidelity artifacts: ${artifacts}`);
       const failures = [];
       const height = evaluate("globalThis.__uiExportFidelity.height").trim();
       for (const scale of ratios) {
+        report.begin(`fidelity ${scale}x`);
         call(["set", "viewport", "1280", height, String(scale)]);
         evaluate("globalThis.__uiExportFidelity.setup()");
         const screenshot = join(artifacts, `dom-${scale}x.png`);
@@ -58,7 +70,9 @@ function fixtures(tests) {
         writeFileSync(join(artifacts, `comparison-${scale}x.png`), Buffer.from(result.proof, "base64"));
         writeFileSync(join(artifacts, `report-${scale}x.json`), JSON.stringify(result.report, null, 2) + "\n");
         failures.push(...result.report.filter(item => !item.passed));
-        console.log(`fidelity ${scale}x: ${result.report.filter(item => item.passed).length}/${result.report.length} checks passed`);
+        const passed = result.report.filter(item => item.passed).length;
+        report.record(passed, result.report.length);
+        console.log(`fidelity ${scale}x: ${passed}/${result.report.length} checks passed`);
         evaluate("globalThis.__uiExportFidelity.cleanup()");
       }
       if (failures.length) throw new Error(failures.map(item => `${item.name} (${item.scale}x): ${(item.ratio * 100).toFixed(2)}% different pixels`).join("\n"));
@@ -66,17 +80,33 @@ function fixtures(tests) {
     }
     call(["set", "viewport", name === "layout" ? "280" : "1280", "900"]);
     const checks = JSON.parse(evaluate(readFileSync(new URL(`../tests/${name}.browser.js`, import.meta.url), "utf8")));
+    report.record(checks.length);
     console.log(`${name}: ${checks.length} checks passed`);
   }
 }
 try {
+  report.environment.cli = browser(["--version"]).trim();
+  session = browser(["session", "id", "--scope", "worktree", "--prefix", "uikit-regression"], { cwd: root }).trim();
   const ordinary = tests.filter(name => !["extension", "image-access"].includes(name));
   if (ordinary.length) {
-    try { fixtures(ordinary); } finally { call(["close"]); }
+    try {
+      fixtures(ordinary);
+    } catch (error) {
+      report.screenshot(call);
+      throw error;
+    } finally {
+      call(["close"]);
+    }
   }
-  if (tests.includes("extension")) await testExtension(root, call, session);
-  if (tests.includes("image-access")) await testImageAccess(root, call, session);
+  for (const [name, test] of [["extension", testExtension], ["image-access", testImageAccess]]) {
+    if (!tests.includes(name)) continue;
+    report.begin(name);
+    await test(root, call, session, report.screenshot);
+    report.record();
+  }
 } catch (error) {
   console.error(error.stderr?.trim() || error.message);
   process.exitCode = 1;
+} finally {
+  report.finish(!process.exitCode);
 }

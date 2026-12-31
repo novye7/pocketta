@@ -200,6 +200,8 @@ SVG 支持常见的前后叠放、装饰图形的多边形裁剪、十进制列�
 
 `npm run check` 只需要 Node.js。浏览器回归还要装 agent-browser，跑的是本地夹具，不需要登录 ChatGPT。
 
+[跨平台检查](https://github.com/novye7/pocketta/actions/workflows/check.yml) 用 Chrome 在 Windows、macOS 和 Ubuntu 上实际加载扩展并下载文件。测试覆盖四档屏幕像素密度。系统输入法、剪贴板和不同应用之间的粘贴效果仍需在桌面验证。详见[平台兼容性和测试范围](docs/compatibility.md)。
+
 [兼容性监测](https://github.com/novye7/pocketta/actions/workflows/compatibility.yml) 在 GitHub 的独立浏览器中验证指定的公开样例。它不连接用户浏览器。运行方式、检查范围和异常处理见[贡献指南](CONTRIBUTING.md#定时兼容性监测)。
 
 ## 贡献

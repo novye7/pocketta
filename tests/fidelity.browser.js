@@ -73,7 +73,6 @@
   const cleanup = () => { host?.remove(); samples = []; };
   async function setup() {
     cleanup();
-    globalThis.__chatgptUIExportPicker?.close();
     host = document.createElement("div");
     host.style.cssText = "position:absolute;inset:0 auto auto 0;width:1280px;height:100vh;background:#fff;color:#111;z-index:2147483647;font:14px sans-serif;";
     const mark = document.createElement("style");

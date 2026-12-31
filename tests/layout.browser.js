@@ -15,7 +15,7 @@
   };
   const ui = () => [...document.querySelectorAll("#pocketta")].at(-1).shadowRoot;
   const assert = (value, message) => { if (!value) throw new Error(`Failed: ${message}`); checks.push(message); };
-  try {
+  async function exercise() {
     picker.open(host.firstElementChild);
     await wait(() => ui().getElementById("bar").hasAttribute("data-ready"));
     for (const format of ["png", "svg"]) {
@@ -93,9 +93,9 @@
     source.style.height = "140px";
     await wait(() => bar.dataset.grow === "down" && bar.getBoundingClientRect().top > source.getBoundingClientRect().bottom);
     assert(hints.getBoundingClientRect().top >= row.getBoundingClientRect().bottom - 1 && bar.getBoundingClientRect().bottom <= innerHeight, "Near the top of the viewport, shortcuts open below the selection");
-    return checks;
-  } finally {
-    picker.close();
-    host.remove();
   }
+  await exercise();
+  picker.close();
+  host.remove();
+  return checks;
 })();

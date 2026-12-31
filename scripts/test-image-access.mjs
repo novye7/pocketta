@@ -6,7 +6,7 @@ import { waitForDownload } from "./download.mjs";
 // Run real isolated scripts and the extension worker in a disposable profile.
 // Substitute only the browser's native consent dialog and the remote response.
 // Never grant a live site or use the system clipboard in CI.
-export async function testImageAccess(root, run, session) {
+export async function testImageAccess(root, run, session, captureFailure) {
   const url = "https://chatgpt.com/ui-export-test";
   const image = "https://images.example.test/photo.png?fixture=private";
   const scratch = join(root, ".scratchpad");
@@ -111,6 +111,9 @@ export async function testImageAccess(root, run, session) {
     wait("Number(document.body.dataset.copied)>0");
     assert.equal(Number(get("Number(document.body.dataset.copied)")), png.length);
     console.log("external images: checked scoped consent, stale and synthetic clicks, PNG download, clipboard payload and explicit SVG fallback");
+  } catch (error) {
+    captureFailure(call);
+    throw error;
   } finally {
     call(["close"]);
   }

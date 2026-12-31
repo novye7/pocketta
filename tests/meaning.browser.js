@@ -25,7 +25,7 @@
     };
     return { xml, labels, sample };
   };
-  try {
+  async function exercise() {
     for (const mode of ["live", "outline"]) {
       card.innerHTML = '<div style="position:absolute;z-index:3;top:10px;left:20px;width:240px;background:white">84</div>' +
         '<div style="position:relative;height:60px;background:blue"></div>';
@@ -89,8 +89,8 @@
       const failure = await failed({format});
       check(failure.code === "viewport" && !failure.fallback, format + " refuses a combined unsafe scroll and shape");
     }
-    return checks;
-  } finally {
-    card.remove();
   }
+  await exercise();
+  card.remove();
+  return checks;
 })()

@@ -58,7 +58,7 @@
       }
     }
   };
-  try {
+  async function exercise() {
     picker.close();
     await until(() => !document.getElementById("pocketta"));
     card.innerHTML = '<div style="display:flex;width:480px"><div style="width:240px;background:red">Old 42%</div>' +
@@ -145,12 +145,15 @@
     const drawing = (await render(card, modes[1])).blob;
     check(await labels(drawing) === "Shown" && (await drawing.text()).includes("<circle"),
       "Inline SVG drops hidden labels, unused symbols and metadata while retaining referenced shapes");
-    return checks;
-  } finally {
+  }
+  try {
+    await exercise();
     picker.close();
-    navigator.clipboard.write = write;
-    HTMLAnchorElement.prototype.click = click;
     window.scrollTo(0, 0);
     host.remove();
+    return checks;
+  } finally {
+    navigator.clipboard.write = write;
+    HTMLAnchorElement.prototype.click = click;
   }
 })()
