@@ -13,7 +13,7 @@
   const C = globalThis.__chatgptUIExportComponents;
   const picker = globalThis.__chatgptUIExportPicker;
   if (!C || !picker || !globalThis.__chatgptUIExportHover) throw new Error("Load the extension scripts first.");
-  if (document.querySelector(C.ROOT)) throw new Error("Run on a page without intelligent UI responses.");
+  if (C.replies().length) throw new Error("Run on a page without intelligent UI responses.");
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const frame = () => new Promise(resolve => requestAnimationFrame(() => resolve()));
   const until = async (test, message, ms = 6000) => {

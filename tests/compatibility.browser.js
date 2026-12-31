@@ -56,6 +56,32 @@
     check(targets() === "planets,distance" && !C.top(byId("locks")), "Exclude user uploads, code, inputs, icons, controls and layout tables");
     reply.removeAttribute("data-message-author-role");
     check(!targets() && !C.top(byId("planets")), "Unattributed content is never auto-selected");
+    check(!C.manualLadder(byId("locks")).length && !C.manualLadder(reply.querySelector("[contenteditable] td")).length,
+      "Manual mode respects user and editor boundaries");
+    reply.innerHTML = '<section style="padding:20px"><div style="height:60px">选择范围</div></section>';
+    const part = reply.querySelector("div");
+    const ui = id => [...document.querySelectorAll("#pocketta")].at(-1).shadowRoot.getElementById(id);
+    const tick = () => new Promise(requestAnimationFrame);
+    const key = key => document.body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    picker.open();
+    await tick();
+    check(ui("idle-manual").offsetWidth && !ui("download").offsetWidth, "Manual mode is reachable with no known reply structure");
+    ui("idle-manual").click();
+    part.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
+    await tick();
+    check(ui("ring").hasAttribute("data-on") && !ui("frame").hasAttribute("data-on"), "Moving previews without confirming");
+    part.click();
+    await tick();
+    check(ui("frame").hasAttribute("data-on") && ui("download").offsetWidth, "Only an explicit click enables export");
+    key("ArrowLeft");
+    check(ui("size").textContent.startsWith("1080 ×") || ui("size").textContent.startsWith("540 ×"), "Manual expansion stays within the article");
+    key("ArrowRight");
+    check(ui("size").textContent.startsWith("1000 ×") || ui("size").textContent.startsWith("500 ×"), "Shrink follows the original target");
+    reply.innerHTML = reply.innerHTML;
+    await tick();
+    check(!ui("download").offsetWidth, "A detached manual selection requires confirmation again");
+    key("m");
+    check(!ui("bar").hasAttribute("data-manual"), "Switch back to automatic detection");
     return checks;
   } finally {
     picker.close();

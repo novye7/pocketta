@@ -141,6 +141,11 @@
       .bar[data-idle] .lead { display:inline-flex; margin:0; padding:6px 10px; }
       .lead svg { width:15px; height:15px; color:var(--muted); }
       .bar[data-idle] .t { display:none!important; }
+      .bar:not([data-idle]) .idle-only, .bar[data-manual][data-idle] :is(#prev,#next) { display:none; }
+      .bar[data-manual] :is(#prev,#next) svg { rotate:-90deg; }
+      .tools { display:flex; flex-wrap:wrap; gap:4px; border-top:1px solid var(--line); padding-top:3px; margin-top:3px; }
+      .tool { height:26px; padding:0 7px; font-size:12px; color:var(--accent); }
+      .lead { flex-wrap:wrap; }
 
       .seg { position:relative; display:flex; flex:none; padding:2px; border-radius:10px; background:var(--inset); }
       .seg button { z-index:1; height:28px; min-width:0; padding:0 10px; border-radius:8px; color:var(--muted); }
@@ -214,6 +219,7 @@
         <button id="prev" class="icon" aria-label="上一个组件" data-tip="上一个组件" data-key="↑">${icons.up}</button>
         <button id="next" class="icon" aria-label="下一个组件" data-tip="下一个组件" data-key="↓">${icons.down}</button>
         <span class="lead feedback">${icons.info}<span id="lead" role="status"></span><button class="feedback-action" id="return-selection" hidden>返回组件</button></span>
+        <button class="tool idle-only" id="idle-manual">手动选取</button>
         <i class="sep t"></i>
         ${segment("format", "导出格式", [["png", "PNG", "PNG 图片，适合直接粘贴", "P"], ["svg", "SVG", "SVG 图形，放大也清晰", "S"]], " t")}
         <button id="more" class="icon t" aria-label="导出选项" aria-expanded="false" data-tip="选项">${icons.options}</button>
@@ -230,6 +236,7 @@
           <span class="opt" data-for="svg"><span class="name">文字</span>${segment("text", "文字", [["live", "可编辑", "可以修改文字，换设备后字体可能不同。"], ["outline", "转为轮廓", "把文字变成图形，保留字样，但不能再编辑文字。"]])}</span>
           <span class="dimensions"><output id="size" aria-label="导出尺寸，单位像素"></output><span class="unit" aria-hidden="true">px</span></span>
         </div>
+        <div class="tools"><button class="tool" id="manual" data-tip="自己指定要导出的范围" data-key="M">手动选取</button></div>
       </div></div></div>
       <div class="fold" id="notice"><div><div class="feedback message"><i class="info glyph">${icons.info}</i><i class="warning glyph">${icons.warning}</i><span id="notice-text"></span><button class="feedback-action" id="notice-action" hidden></button></div></div></div>
       <div class="fold" id="hints"><div><div class="feedback hints">
@@ -257,6 +264,8 @@
     const previousFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     let closed = false;
     let selected = null;      // the component that will be exported
+    let manual = false;
+    let manualLevels = [];
     let selectedKey = null;   // where it sits in its response, to find it again after a re-render
     let bookmark = null;         // scroll position that can remount the selected turn
     let returnDeadline = 0;      // while waiting for that turn to reappear
@@ -444,6 +453,10 @@
 
     function fold() {
       const open = !$("drawer").hasAttribute("data-open");
+      if (open && !hintsHold) {
+        hintsDesired = false;
+        applyHints();
+      }
       $("drawer").toggleAttribute("data-open", open);
       $("more").setAttribute("aria-expanded", String(open));
       sync();
@@ -500,7 +513,7 @@
 
     function setBusy(value) {
       busy = value;
-      for (const button of bar.querySelectorAll("#copy, #download, #format button")) button.disabled = value;
+      for (const button of bar.querySelectorAll("#copy, #download, #format button, #manual, #idle-manual")) button.disabled = value;
     }
 
     // The bar shows the export controls only while there is something to export.
@@ -512,6 +525,33 @@
     }
 
     // ---- selection ----------------------------------------------------------
+
+    function toggleManual() {
+      if (busy) return;
+      stopSeek();
+      if ($("drawer").hasAttribute("data-open")) fold();
+      clearNotice();
+      hideTip();
+      manual = !manual;
+      bar.toggleAttribute("data-manual", manual);
+      for (const [id, tip, key] of (manual
+        ? [["prev", "扩大范围", "←"], ["next", "缩小范围", "→"]]
+        : [["prev", "上一个组件", "↑"], ["next", "下一个组件", "↓"]])) {
+        $(id).setAttribute("aria-label", tip);
+        $(id).dataset.tip = tip;
+        $(id).dataset.key = key;
+      }
+      $("manual").textContent = $("idle-manual").textContent = manual ? "返回自动选取" : "手动选取";
+      $("manual").dataset.tip = manual ? "重新查找组件" : "自己指定要导出的范围";
+      manualLevels = [];
+      selected = selectedKey = bookmark = hovered = null;
+      returnDeadline = 0;
+      pointerDirty = true;
+      bar.focus({ preventScroll: true });
+      if (!manual) return start();
+      setIdle("点击要导出的内容");
+      announce("手动选取。点击确认范围，再用左右键调整。");
+    }
 
     function reveal(node, smooth = true) {
       const rect = node.getBoundingClientRect();
@@ -550,7 +590,7 @@
         side = "above";
       }
       selected = node;
-      selectedKey = Components.keyOf(node);
+      selectedKey = manual ? null : Components.keyOf(node);
       returnDeadline = 0;
       const scroller = scrollerOf(node) || document.scrollingElement;
       const viewTop = scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top;
@@ -563,6 +603,7 @@
       sync();
       const rect = node.getBoundingClientRect();
       announce(`已选中${Components.label(node)}，${Math.ceil(rect.width)} × ${Math.ceil(rect.height)}`);
+      if (manual) notice("手动选取 · 按 ← 扩大，→ 缩小", { action: "返回自动", run: toggleManual });
       if (show) reveal(node);
     }
 
@@ -582,6 +623,7 @@
     // What a click on `target` selects: another component, a sibling at the
     // level already entered, one level deeper, or back out to the whole thing.
     function pickAt(target) {
+      if (manual) return Components.manualLadder(target)[0] || null;
       const levels = Components.ladder(target);
       if (!levels.length) return null;
       const whole = levels.at(-1);
@@ -619,6 +661,7 @@
     }
 
     function step(direction) {
+      if (manual) return;
       returnDeadline = 0;
       if (seeking || closed) return;
       const node = current();
@@ -740,6 +783,12 @@
     function zoom(direction) {
       const node = current();
       if (!node || seeking) return;
+      if (manual) {
+        const next = manualLevels[manualLevels.indexOf(node) + direction];
+        if (next?.isConnected && Components.manualLadder(manualLevels[0]).includes(next)) select(next);
+        else edge(0);
+        return;
+      }
       let next = null;
       if (direction > 0) next = Components.outer(node);
       else {
@@ -901,6 +950,7 @@
       }
       if (seeking) setIdle("正在查找组件…");
       else if (returnDeadline) setIdle("正在返回组件…");
+      else if (!box && manual) setIdle(selected ? "请重新点选内容" : "点击要导出的内容");
       else if (!box) setIdle(selectedKey ? "选中的组件不在这一屏" : "这附近没有可导出的组件", Boolean(selectedKey));
 
       if (pointerDirty) {
@@ -925,8 +975,12 @@
       // opening the options never moves the button that was just pressed.
       const barWidth = bar.offsetWidth;
       // Measure the contents at their final height, even on the first animation frame.
-      const foldHeight = folds.reduce((sum, fold) => fold.hasAttribute("data-open")
-        ? sum + fold.firstElementChild.firstElementChild.offsetHeight + 4 : sum, 0);
+      // Opening one panel can close another in the same frame.
+      const foldHeight = Math.max(
+        folds.reduce((sum, fold) => sum + fold.offsetHeight, 0),
+        folds.reduce((sum, fold) => fold.hasAttribute("data-open")
+          ? sum + fold.firstElementChild.firstElementChild.offsetHeight + 4 : sum, 0)
+      );
       rowHeight = bar.querySelector(".row").offsetHeight + 14;
       const composerTop = composer(now)?.getBoundingClientRect().top;
       const floor = (composerTop > height / 2 ? Math.min(height - MARGIN, composerTop - 8) : height - MARGIN) - rowHeight;
@@ -1009,7 +1063,10 @@
         }
         event.preventDefault();
         event.stopImmediatePropagation();
-        if (event.type === "click" && choice) select(choice, { show: false });
+        if (event.type === "click" && choice && !busy) {
+          if (manual) manualLevels = Components.manualLadder(event.target);
+          select(choice, { show: false });
+        }
       }, { capture: true, signal });
     }
 
@@ -1055,6 +1112,7 @@
         case "j": take(); return step(1);
         case "k": take(); return step(-1);
         case "c": take(); return run("copy");
+        case "m": take(); return toggleManual();
         case "p": take(); return setFormat("png");
         case "s": take(); return setFormat("svg");
         case "?": take(); return toggleHints();
@@ -1103,13 +1161,15 @@
       }
       switch (button.id) {
         case "return-selection": return returnToSelection();
-        case "prev": return step(-1);
-        case "next": return step(1);
+        case "prev": return manual ? zoom(1) : step(-1);
+        case "next": return manual ? zoom(-1) : step(1);
         case "copy": return run("copy");
         case "download": return run("download");
         case "close": return close();
         case "notice-action": return noticeRun?.();
         case "more": return fold();
+        case "manual":
+        case "idle-manual": return toggleManual();
         default:
       }
     }, { signal });

@@ -134,6 +134,22 @@
   /** The whole component under a node. */
   const top = target => ladder(target).at(-1) || null;
 
+  // Manual selection must still work when none of the response markers exist.
+  // Never escalate a click to a whole conversation or an editable region.
+  function manualLadder(target) {
+    if (!(target instanceof Element) || target.closest(EXCLUDED + ", form, input, select, textarea")) return [];
+    const boundary = target.closest(ROOT + ", article, main, [role=main]") || document.body;
+    const levels = [];
+    for (let node = target; node && node !== boundary && node !== document.body; node = node.parentElement) {
+      if (!(node instanceof HTMLElement || node instanceof SVGSVGElement)) continue;
+      if (node.matches("html, body, header, footer, aside, [role=navigation], [role=dialog]")) break;
+      if (!isVisible(node) || getComputedStyle(node).display === "inline") continue;
+      if (node.querySelector(ROOT + ", " + USER + ", " + EDITOR + ", form, textarea, input[type=password]")) break;
+      if (!levels.length || !sameBox(levels.at(-1), node)) levels.push(node);
+    }
+    return levels;
+  }
+
   /** The next larger component around one. */
   function outer(node) {
     for (let up = parent(node); up; up = parent(up)) {
@@ -196,6 +212,6 @@
   }
 
   globalThis.__chatgptUIExportComponents = Object.freeze({
-    version: VERSION, replies, composer, column, isComponent, isSourceIcon, isVisible, ladder, top, outer, inner, all, keyOf, resolve, label, title
+    version: VERSION, replies, composer, column, isComponent, isSourceIcon, isVisible, ladder, manualLadder, top, outer, inner, all, keyOf, resolve, label, title
   });
 })();

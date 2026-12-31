@@ -21,13 +21,14 @@ function fixtures(tests) {
   call(["open"]);
   // Intercept before navigation, so fixtures never fetch a real conversation.
   call(["network", "route", "https://chatgpt.com/ui-export-test", "--body", "{}"]);
-  call(["open", "https://chatgpt.com/ui-export-test"]);
-  call(["set", "viewport", "1280", "900"]);
-  evaluate(`document.open(); document.write('<!doctype html><html><head><meta charset="utf-8"><title>UI exporter regression</title></head><body></body></html>'); document.close();`);
-  for (const file of scripts) {
-    evaluate(readFileSync(new URL(`../extension/${file}`, import.meta.url), "utf8"));
-  }
   for (const name of tests) {
+    // Each suite needs a fresh document, isolated event handlers and settings.
+    call(["open", "https://chatgpt.com/ui-export-test"]);
+    call(["set", "viewport", "1280", "900"]);
+    evaluate(`document.open(); document.write('<!doctype html><html><head><meta charset="utf-8"><title>UI exporter regression</title></head><body></body></html>'); document.close();`);
+    for (const file of scripts) {
+      evaluate(readFileSync(new URL(`../extension/${file}`, import.meta.url), "utf8"));
+    }
     if (name === "fidelity") {
       evaluate(readFileSync(new URL("../tests/fidelity.browser.js", import.meta.url), "utf8"));
       const artifacts = join(root, ".scratchpad", `${new Date().toISOString().slice(0, 10)}-svg-fidelity`);
