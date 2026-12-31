@@ -78,7 +78,8 @@
     ui("copy").click();
     await until(() => copied && !ui("copy").disabled);
     check(download.name === "New 83%.svg" && await labels(copied) === "New 83%" &&
-      await copied.text() === await (await fetch(download.href)).text(), "Picker, clipboard and filename agree on page two");
+      await copied.text() === (await (await fetch(download.href)).text()).split("\n").slice(1).join("\n"),
+      "Picker, copied markup and filename agree on page two");
     picker.close();
 
     const table = '<table style="width:240px;border-collapse:collapse;font:16px/32px sans-serif"><tbody>' +

@@ -593,7 +593,7 @@
     check();
     const output = sceneRoot.media === "image" ? outer.querySelector("svg") : root;
     const xml = new XMLSerializer().serializeToString(output).replace(/[^\x00-\x7f]/gu, character => `&#x${character.codePointAt(0).toString(16)};`);
-    return { svg: `<?xml version="1.0" encoding="UTF-8"?>\n${xml}`, width, height };
+    return { svg: xml, width, height };
   }
 
   globalThis.__chatgptUIExportSVG = Object.freeze({ version: VERSION, render, parseGradient, boxShadowParts, fontStack });

@@ -281,7 +281,10 @@
     key("c", { metaKey: true });
     assert(writeCalls === 1, "SVG clipboard write starts in the key handler before rendering finishes");
     await exported("copy", 3);
-    assert(clipboard[0].types.join() === "text/plain" && (await clipboard[0].blob.text()) === svg && ui("copy").textContent.includes("已复制"), "Copying SVG puts its code on the clipboard");
+    const code = await clipboard[0].blob.text();
+    assert(clipboard[0].types.join() === "text/plain" && code.startsWith("<svg") &&
+      code === svg.slice(svg.indexOf("<svg")) && ui("copy").textContent.includes("已复制"),
+      "Copied code omits only the file declaration");
     key("p");
     key("c");
     assert(writeCalls === 2, "PNG clipboard write starts in the key handler before rendering finishes");

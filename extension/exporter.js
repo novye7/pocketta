@@ -33,9 +33,12 @@
         const result = globalThis.__chatgptUIExportSVG.render({
           scene: capture.scene, ambient: capture.ambient, surface, outline: text === "outline", signal
         });
+        // Files keep their encoding declaration. Paste targets that parse
+        // markup often only recognize a fragment starting with <svg>.
+        const declaration = '<?xml version="1.0" encoding="UTF-8"?>\n';
         return {
-          blob: new Blob([result.svg], { type: "image/svg+xml;charset=utf-8" }),
-          width: result.width, height: result.height, format, title: capture.title, skippedIcons: capture.skippedIcons
+          ...result, blob: new Blob([declaration, result.svg], { type: "image/svg+xml;charset=utf-8" }),
+          format, title: capture.title, skippedIcons: capture.skippedIcons
         };
       }
       const result = await globalThis.__chatgptUIExportRaster.render({

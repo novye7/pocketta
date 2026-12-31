@@ -919,7 +919,7 @@
       // Reserve the clipboard write during the click/keypress. Asset loading
       // and large renders can outlast the browser's transient user activation.
       const type = format === "svg" ? "text/plain" : "image/png";
-      const content = rendering.then(({ blob }) => format === "svg" ? new Blob([blob], { type }) : blob);
+      const content = rendering.then(({ blob, svg }) => format === "svg" ? new Blob([svg], { type }) : blob);
       try {
         const item = new ClipboardItem({ [type]: content });
         await Promise.all([content, navigator.clipboard.write([item])]);
