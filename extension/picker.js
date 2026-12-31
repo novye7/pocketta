@@ -180,6 +180,7 @@
       #notice[data-kind="error"] .warning { display:flex; color:var(--danger); }
       #notice[data-kind="error"] .feedback { background:color-mix(in srgb,var(--danger) 7%,transparent); }
       #notice-text { flex:1; min-width:0; overflow-wrap:anywhere; }
+      #notice[data-kind="check"] #notice-text { white-space:pre-line; }
       .feedback-action { height:26px; min-width:0; padding:0 5px; gap:4px; border-radius:6px; color:var(--fg); font-weight:600; }
       .feedback-action::after { content:""; width:5px; height:5px; border-top:1.5px solid currentColor; border-right:1.5px solid currentColor; transform:rotate(45deg); }
       .hints { display:grid; grid-template-columns:repeat(auto-fit,minmax(102px,1fr)); gap:6px 10px; }
@@ -220,6 +221,7 @@
         <button id="next" class="icon" aria-label="下一个组件" data-tip="下一个组件" data-key="↓">${icons.down}</button>
         <span class="lead feedback">${icons.info}<span id="lead" role="status"></span><button class="feedback-action" id="return-selection" hidden>返回组件</button></span>
         <button class="tool idle-only" id="idle-manual">手动选取</button>
+        <button class="tool idle-only" id="idle-check">检查兼容性</button>
         <i class="sep t"></i>
         ${segment("format", "导出格式", [["png", "PNG", "PNG 图片，适合直接粘贴", "P"], ["svg", "SVG", "SVG 图形，放大也清晰", "S"]], " t")}
         <button id="more" class="icon t" aria-label="导出选项" aria-expanded="false" data-tip="选项">${icons.options}</button>
@@ -236,7 +238,10 @@
           <span class="opt" data-for="svg"><span class="name">文字</span>${segment("text", "文字", [["live", "可编辑", "可以修改文字，换设备后字体可能不同。"], ["outline", "转为轮廓", "把文字变成图形，保留字样，但不能再编辑文字。"]])}</span>
           <span class="dimensions"><output id="size" aria-label="导出尺寸，单位像素"></output><span class="unit" aria-hidden="true">px</span></span>
         </div>
-        <div class="tools"><button class="tool" id="manual" data-tip="自己指定要导出的范围" data-key="M">手动选取</button></div>
+        <div class="tools">
+          <button class="tool" id="manual" data-tip="自己指定要导出的范围" data-key="M">手动选取</button>
+          <button class="tool" id="check" data-tip="只在本机检查，不上传对话">检查兼容性</button>
+        </div>
       </div></div></div>
       <div class="fold" id="notice"><div><div class="feedback message"><i class="info glyph">${icons.info}</i><i class="warning glyph">${icons.warning}</i><span id="notice-text"></span><button class="feedback-action" id="notice-action" hidden></button></div></div></div>
       <div class="fold" id="hints"><div><div class="feedback hints">
@@ -513,7 +518,7 @@
 
     function setBusy(value) {
       busy = value;
-      for (const button of bar.querySelectorAll("#copy, #download, #format button, #manual, #idle-manual")) button.disabled = value;
+      for (const button of bar.querySelectorAll("#copy, #download, #format button, .tool")) button.disabled = value;
     }
 
     // The bar shows the export controls only while there is something to export.
@@ -525,6 +530,57 @@
     }
 
     // ---- selection ----------------------------------------------------------
+
+    // Use our own tiny fixture. Nothing from the conversation goes into the
+    // test image, the clipboard report or extension storage.
+    async function checkCompatibility() {
+      if (busy || seeking) return;
+      if ($("drawer").hasAttribute("data-open")) fold();
+      setBusy(true);
+      notice("正在本机检查…");
+      const sample = document.createElement("div");
+      sample.style.cssText = "position:fixed;left:-300px;top:0;width:100px;height:28px;background:white;color:black;font:14px/28px sans-serif";
+      sample.textContent = "Pocketta";
+      shadow.append(sample);
+      try {
+        const count = Components.all().length;
+        const summary = !Components.replies().length ? "未找到回答，请等页面加载，或尝试手动选取" :
+          count ? `已识别 ${count} 个组件` : "已找到回答，暂未发现组件，可手动选取";
+        const results = [];
+        for (const format of ["png", "svg"]) {
+          if (closed) return;
+          let ok = false;
+          try {
+            const { blob } = await globalThis.__chatgptUIExportRenderer.render(sample, { format, scale: 1, signal });
+            if (format === "svg") ok = (await blob.text()).includes("Pocketta");
+            else {
+              const bitmap = await createImageBitmap(blob);
+              ok = bitmap.width === 100 && bitmap.height === 28;
+              bitmap.close();
+            }
+          } catch { /* Keep both results, without exposing raw errors. */ }
+          results.push(format.toUpperCase() + (ok ? " 正常" : " 失败"));
+        }
+        if (closed) return;
+        const report = [`Pocketta ${VERSION} · 本机检查`, summary, "样例导出　" + results.join("　")].join("\n");
+        notice(report, {
+          kind: "check", action: "复制结果",
+          run: async () => {
+            try {
+              await navigator.clipboard.writeText(report);
+              if (!closed) notice("已复制检查结果，不含对话内容。", { timeout: 2600 });
+            } catch {
+              if (!closed) notice("复制失败，请点一下页面再试。", { kind: "error" });
+            }
+          }
+        });
+      } catch {
+        if (!closed) notice("未能完成页面检查，请刷新页面后重试。", { kind: "error" });
+      } finally {
+        sample.remove();
+        if (!closed) setBusy(false);
+      }
+    }
 
     function toggleManual() {
       if (busy) return;
@@ -1170,6 +1226,8 @@
         case "more": return fold();
         case "manual":
         case "idle-manual": return toggleManual();
+        case "check":
+        case "idle-check": return checkCompatibility();
         default:
       }
     }, { signal });

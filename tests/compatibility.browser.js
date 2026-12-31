@@ -82,6 +82,30 @@
     check(!ui("download").offsetWidth, "A detached manual selection requires confirmation again");
     key("m");
     check(!ui("bar").hasAttribute("data-manual"), "Switch back to automatic detection");
+    const diagnostics = async id => {
+      ui(id).click();
+      const start = performance.now();
+      while (ui(id).disabled && performance.now() - start < 5000) await tick();
+      return ui("notice-text").textContent;
+    };
+    const absent = await diagnostics("idle-check");
+    check(absent.includes("未找到回答") && absent.includes("PNG 正常") && absent.includes("SVG 正常"),
+      "Local smoke test can distinguish absent replies from rendering failures");
+    reply.dataset.messageRole = "assistant";
+    reply.innerHTML = card;
+    picker.open(reply.firstElementChild);
+    ui("more").click();
+    const report = await diagnostics("check");
+    check(report.includes("已识别 1 个组件") && !/行级锁|turn-1|chatgpt.com/.test(report), "Report only shows counts and sample results");
+    const previous = navigator.clipboard.writeText;
+    let copied;
+    try {
+      navigator.clipboard.writeText = async text => { copied = text; };
+      ui("notice-action").click();
+      check(copied === report, "Clipboard contains only the visible diagnostic report");
+    } finally {
+      navigator.clipboard.writeText = previous;
+    }
     return checks;
   } finally {
     picker.close();
