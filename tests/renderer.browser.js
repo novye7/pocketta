@@ -274,7 +274,7 @@
     const vectorOnly = await citationRender("svg");
     assert(vectorOnly.skippedIcons === 1 && !(await vectorOnly.blob.text()).includes("data:image"),
       "Pure SVG explicitly reports an omitted bitmap favicon");
-    const svgIcon = '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"><circle cx="6" cy="6" r="6"/></svg>';
+    const svgIcon = '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"><circle cx="6" cy="6" r="6" fill="red"/></svg>';
     iconImage.src = "data:image/svg+xml," + encodeURIComponent(svgIcon);
     await iconImage.decode();
     const withVector = await citationRender("svg");
@@ -305,6 +305,12 @@
     assert(!components.isSourceIcon(iconImage), "A large image in the same container is required");
     iconImage.width = 12;
     iconImage.parentElement.removeAttribute("data-d-component");
+    const recovered = await pixels(await citationRender("png"));
+    assert(recovered.at(6,6).join() === "255,0,0,255", "A decoded, readable main image survives a revoked URL");
+    try { await citationRender("svg"); throw new Error("Expected a bitmap fallback"); }
+    catch (error) { assert(error.code === "svg-bitmap" && error.fallback === "png", "Recovered pixels stay out of a pure SVG"); }
+    iconImage.src = "data:image/png,invalid";
+    await iconImage.decode().catch(() => {});
     for (const format of ["png", "svg"]) {
       try { await citationRender(format); throw new Error("Missing image should fail"); }
       catch (error) { assert(error.message.includes("图片"), format + " never hides an unavailable content image"); }

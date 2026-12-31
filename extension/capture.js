@@ -4,6 +4,7 @@
   if (globalThis.__chatgptUIExportCapture?.version === VERSION) return;
 
   const { unsupported: svgError } = globalThis.__pockettaSVGSupport;
+  const Images = globalThis.__pockettaImages;
   const MAX_NODES = 8_000;
   const MAX_CHARACTERS = 120_000;
   const MAX_EMBEDDED_NODES = 16_000;
@@ -82,7 +83,7 @@
       if (node instanceof HTMLInputElement) return [node.value, node.checked, node.indeterminate];
       if (node instanceof HTMLTextAreaElement) return node.value;
       if (node instanceof HTMLOptionElement) return node.selected;
-      if (node instanceof HTMLImageElement) return node.currentSrc;
+      if (node instanceof HTMLImageElement) return node.currentSrc || node.src;
       return null;
     };
     const state = () => JSON.stringify(originals.map(node => [node.scrollLeft, node.scrollTop, live(node)]));
@@ -222,25 +223,32 @@
       }
     }
 
-    async function inlineAsset(url) {
-      if (url.startsWith("data:")) return url;
+    async function inlineAsset(url, image = null) {
+      if (/^data:image\//i.test(url)) return url;
       const absolute = new URL(url, document.baseURI);
-      if (!allowedProtocols.has(absolute.protocol)) throw new Error("组件包含暂不支持的图片地址。");
+      if (!allowedProtocols.has(absolute.protocol)) throw Images.failure("image-format");
       if (!assetCache.has(absolute.href)) {
-        assetCache.set(absolute.href, (async () => {
-          try {
-            const response = await bounded(fetch(absolute.href, { credentials: "same-origin", signal }), signal, 10_000, "加载图片超时。");
-            if (!response.ok) throw new Error("HTTP error");
-            const blob = await bounded(response.blob(), signal, 10_000, "读取图片超时。");
-            if (!blob.type.startsWith("image/") || blob.size > 10_000_000) throw new Error("Unsupported image");
-            return await bounded(blobAsDataURL(blob), signal, 10_000, "读取图片超时。");
-          } catch (error) {
-            if (error.name === "AbortError") throw error;
-            throw new Error("无法嵌入组件中的图片（可能受跨域限制），请缩小范围后重试。");
-          }
-        })());
+        assetCache.set(absolute.href, Images.read(absolute.href, { signal }).then(async blob => {
+          const data = await bounded(blobAsDataURL(blob), signal, 10_000, "读取图片超时。");
+          // A web server can return an error document with an image MIME type.
+          // A failed subimage otherwise renders as an empty region in the PNG.
+          const probe = new Image();
+          probe.src = data;
+          await bounded(probe.decode().catch(() => { throw Images.failure("image-format"); }), signal, 10_000, "读取图片超时。");
+          return data;
+        }));
       }
-      return assetCache.get(absolute.href);
+      try {
+        return await assetCache.get(absolute.href);
+      } catch (error) {
+        if (!image || error.name === "AbortError" || error.code === "image-size") throw error;
+        const snapshot = await Images.pixels(image);
+        assertActive(signal);
+        if (!snapshot) throw error;
+        const data = blobAsDataURL(snapshot);
+        assetCache.set(absolute.href, data);
+        return data;
+      }
     }
 
     for (let index = 0; index < originals.length; index++) {
@@ -251,13 +259,19 @@
         for (const name of ["src", "srcset", "srcdoc", "poster", "data", "href", "xlink:href"]) copy.removeAttribute(name);
         continue;
       }
+      if (original instanceof HTMLSourceElement && original.parentElement instanceof HTMLPictureElement) {
+        // A <picture> candidate must not override the embedded currentSrc.
+        copy.removeAttribute("srcset");
+        copy.removeAttribute("sizes");
+      }
       if (original instanceof HTMLImageElement) {
         // Without the optional classifier, keep treating images as required.
         const optional = index > 0 && globalThis.__chatgptUIExportComponents?.isSourceIcon?.(original);
         let data;
         try {
-          if (!original.complete || !original.naturalWidth) throw new Error("图片尚未加载完成，请稍后重试。");
-          data = await inlineAsset(original.currentSrc || original.src);
+          if (optional && !original.complete) throw Images.failure("image-loading");
+          await Images.ready(original, signal);
+          data = await inlineAsset(original.currentSrc || original.src, optional ? null : original);
         } catch (error) {
           if (!optional || error.name === "AbortError") throw error;
         }
@@ -584,7 +598,7 @@
   // name, and every element lists the same properties, so the list is made once.
   function properties() {
     propertyNames ||= [...getComputedStyle(document.documentElement)]
-      .filter(name => !name.startsWith("--") && !name.startsWith("animation") && !name.startsWith("transition") && !LOGICAL.test(name));
+      .filter(name => name !== "cursor" && !name.startsWith("--") && !name.startsWith("animation") && !name.startsWith("transition") && !LOGICAL.test(name));
     return propertyNames;
   }
 

@@ -437,12 +437,19 @@
     $("fx-a").append(photo);
     await photo.decode();
     URL.revokeObjectURL(photo.src);
+    ui("download").click();
+    await exported("download", 12);
+    assert(!notice(), "A loaded, readable photo can still be saved when its URL expires");
+    const images = globalThis.__pockettaImages;
+    const currentRender = globalThis.__chatgptUIExportRenderer;
+    globalThis.__chatgptUIExportRenderer = { render: async () => { throw images.failure("image-network"); } };
     for (const action of ["copy", "download"]) {
       ui(action).click();
       await until(() => notice().includes("截图"), "blocked image guidance for " + action);
       assert(notice().includes("图片") && !/跨域|嵌入|权限|缩小/.test(notice()) && ui("notice-action").hidden,
         action + " offers a manual screenshot without guessing why the image was blocked");
     }
+    globalThis.__chatgptUIExportRenderer = currentRender;
     photo.remove();
     const chart = document.createElement("canvas");
     $("fx-a").append(chart);
@@ -459,7 +466,7 @@
     } finally {
       globalThis.__chatgptUIExportRenderer = renderer;
     }
-    assert(downloads.length + clipboard.length === 11, "Failed exports never copy or save an incomplete selection");
+    assert(downloads.length + clipboard.length === 12, "Failed exports never copy or save an incomplete selection");
     picker.close();
     await wait(250);
     picker.toggle();

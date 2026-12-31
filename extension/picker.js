@@ -32,6 +32,11 @@
   // picker, never exception text from the browser, a page or a stale script.
   function exportHint(error) {
     const reason = typeof error?.message === "string" ? error.message : "";
+    const images = globalThis.__pockettaImages.messages;
+    if (Object.hasOwn(images, error?.code)) {
+      const manual = ["image-size", "image-denied", "image-format", "image-network"].includes(error.code);
+      return images[error.code] + (manual ? screenshotTip : "");
+    }
     if (error?.code === "changed") return "内容已变化，请确认后重试。";
     if (error?.code === "viewport") return "无法完整保留当前画面。" + screenshotTip;
     if (error?.fallback === "live") {
