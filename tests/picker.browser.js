@@ -39,8 +39,8 @@
   if (navigator.clipboard) {
     navigator.clipboard.write = async ([item]) => {
       writeCalls++;
-      const blob = await item.getType(item.types[0]);
-      clipboard.push({ types: item.types, blob });
+      const blobs = await Promise.all(item.types.map(type => item.getType(type)));
+      clipboard.push({ types: item.types, blob: blobs[0] });
     };
   }
 
@@ -281,10 +281,9 @@
     key("c", { metaKey: true });
     assert(writeCalls === 1, "SVG clipboard write starts in the key handler before rendering finishes");
     await exported("copy", 3);
-    const code = await clipboard[0].blob.text();
-    assert(clipboard[0].types.join() === "text/plain" && code.startsWith("<svg") &&
-      code === svg.slice(svg.indexOf("<svg")) && ui("copy").textContent.includes("已复制"),
-      "Copied code omits only the file declaration");
+    assert(clipboard[0].types.join() === "image/svg+xml,image/png" &&
+      await clipboard[0].blob.text() === svg.slice(svg.indexOf("<svg")) && ui("copy").textContent.includes("已复制"),
+      "Standard SVG copy offers a vector and a bitmap without source text");
     key("p");
     key("c");
     assert(writeCalls === 2, "PNG clipboard write starts in the key handler before rendering finishes");
@@ -445,7 +444,7 @@
     const outline = globalThis.__chatgptUIExportOutline;
     try {
       globalThis.__chatgptUIExportOutline = { ...outline, glyph: () => outline.unavailable("彩色字形无法转曲") };
-      ui("copy").click();
+      ui("copy").dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
       await until(() => notice().includes("彩色表情") && !/字形|转曲/.test(notice()), "outline limit is reported without typography jargon");
       assert(ui("notice-action").textContent === "改用可编辑文字" && clipboard.length === 3, "An outline limit offers editable SVG before copying");
     } finally {
@@ -453,8 +452,9 @@
     }
     ui("notice-action").click();
     await exported("copy", 11);
-    assert(format() === "svg" && (await clipboard.at(-1).blob.text()).includes("<text") && !notice(),
-      "The retry keeps SVG and completes the original clipboard action");
+    assert(format() === "svg" && clipboard.at(-1).types.join() === "text/plain" &&
+      (await clipboard.at(-1).blob.text()).includes("<text") && !notice(),
+      "An unmodified retry click preserves the intent to copy SVG code");
     key("p");
 
     // A decoded image can stay visible after access to the source is lost.
@@ -505,6 +505,28 @@
     assert(key("c", { ctrlKey: true }), "Ctrl+C is handled by the active picker");
     await exported("copy", 18);
     assert(clipboard.at(-1).blob.type === "image/png", "Ctrl+C produces the selected format");
+    key("s");
+    assert(!key("C", { ctrlKey: true, shiftKey: true }) && !key("C", { metaKey: true, shiftKey: true }),
+      "Modified browser shortcuts remain available");
+    assert(key("C", { shiftKey: true }), "Shift+C copies SVG markup");
+    await exported("copy", 19);
+    const code = await clipboard.at(-1).blob.text();
+    assert(clipboard.at(-1).types.join() === "text/plain" && code.startsWith("<svg") &&
+      code === svg.slice(svg.indexOf("<svg")), "Copied code omits only the file declaration");
+    ui("text").querySelector('[data-value="outline"]').click();
+    ui("copy").dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+    await exported("copy", 20);
+    const paths = await clipboard.at(-1).blob.text();
+    assert(clipboard.at(-1).types.join() === "text/plain" && paths.startsWith("<svg") &&
+      !paths.includes("<text") && paths.includes("<use"), "Shift-click copies outlined SVG markup");
+    ui("copy").click();
+    await exported("copy", 21);
+    assert(clipboard.at(-1).types.join() === "image/svg+xml,image/png" &&
+      await clipboard.at(-1).blob.text() === paths, "Code copy does not change the next image copy or text mode");
+    key("p");
+    key("C", { shiftKey: true });
+    await exported("copy", 22);
+    assert(clipboard.at(-1).types.join() === "image/png", "Shift cannot turn a PNG copy into code");
     picker.close();
     await wait(250);
     picker.toggle();

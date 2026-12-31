@@ -915,43 +915,28 @@
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     }
 
-    async function copy(rendering, format) {
-      // Reserve the clipboard write during the click/keypress. Asset loading
-      // and large renders can outlast the browser's transient user activation.
-      const type = format === "svg" ? "text/plain" : "image/png";
-      const content = rendering.then(({ blob, svg }) => format === "svg" ? new Blob([svg], { type }) : blob);
-      try {
-        const item = new ClipboardItem({ [type]: content });
-        await Promise.all([content, navigator.clipboard.write([item])]);
-      } catch {
-        // A rejected item may surface as a generic clipboard error. Keep
-        // the renderer's original error, including the "use PNG" action.
-        await content;
-        throw new Error("无法写入剪贴板。请点击一下页面后重试，或改用下载。");
-      }
-    }
-
-    async function run(kind, event, resource = null) {
+    async function run(kind, event, resource = null, asCode = kind === "copy" && event.shiftKey) {
       const node = current();
       if (!node || busy || closed || seeking) return;
       if (!Components.isVisible(node) || (!manual && !Components.stillSelected(node, selectedKey))) return loseSelection();
       const controller = work = new AbortController();
       const { signal } = controller;
       const { format, scale, transparent, outlined } = settings;
+      const copyMode = format === "svg" && asCode ? "code" : format;
       setBusy(true);
       setState(kind, "busy");
       clearNotice(resource);
       try {
         const rendering = globalThis.__pockettaImageAccess.render(node, {
           format, scale, surface: transparent ? "transparent" : "page",
-          text: outlined ? "outline" : "live", signal
+          text: outlined ? "outline" : "live", includePNG: kind === "copy" && copyMode === "svg", signal
         }, event?.isTrusted, resource).then(result => {
           // Check before resolving ClipboardItem as well as before downloading.
           signal.throwIfAborted();
           if (!node.isConnected || selected !== node) throw Object.assign(new Error(), { code: "changed" });
           return result;
         });
-        if (kind === "copy") await copy(rendering, format);
+        if (kind === "copy") await globalThis.__pockettaClipboard.write(rendering, copyMode);
         const result = await rendering;
         if (closed || signal.aborted || selected !== node) return;
         if (kind === "download") download(result, fileName(result.title || "", format));
@@ -968,21 +953,24 @@
         setState(kind, "idle");
         replay(bar, "data-shake");
         const message = exportHint(error);
+        // A permission or format retry has its own click. Keep the original
+        // copy intent, but an explicit switch to PNG always produces a bitmap.
+        const retryAction = click => run(kind, click, error.retry, asCode);
         if (error?.sites?.length) {
           const sites = error.sites.join("、");
           notice(`要保存图片，需要临时访问 ${sites}。`, {
             kind: "error", action: "允许并重试", resource: error.retry,
-            run: click => run(kind, click, error.retry)
+            run: retryAction
           });
         } else if (error?.fallback === "live") {
           notice(message, {
             kind: "error", action: "改用可编辑文字", resource: error.retry,
-            run: click => { settings.outlined = false; sync(); save(); run(kind, click, error.retry); }
+            run: click => { settings.outlined = false; sync(); save(); retryAction(click); }
           });
         } else if (error?.fallback === "png") {
           notice(message, {
             kind: "error", action: "改用 PNG", resource: error.retry,
-            run: click => { setFormat("png", error.retry); run(kind, click, error.retry); }
+            run: click => { setFormat("png", error.retry); retryAction(click); }
           });
         } else {
           notice(message, { kind: "error" });

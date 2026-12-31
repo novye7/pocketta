@@ -24,6 +24,7 @@ npm run test:browser
 | `renderer` | PNG 尺寸和透明度、SVG 视口与文字定位、二维变换、图片读取、转曲、取消与失败提示 |
 | `images` | 等待图片加载、响应式选图、响应大小和类型、重复引用与隐藏资源 |
 | `image-access` | 在独立扩展中验证网站范围、拒绝脚本点击、选区变化、PNG 下载像素、复制数据与 SVG 改用 PNG |
+| `clipboard` | SVG 和 PNG 共用一次采集、复制代码、浏览器不支持 SVG 图片及拒绝写入时的行为 |
 | `picker` | 悬停入口、选区层级、键盘、复制和下载、离屏返回和对话虚拟滚动 |
 | `state` | 同名卡片重排、选区失效、延迟加载期间的内容变化和复制取消 |
 | `viewport` | 横向翻页、独立和嵌套表格、折叠、隐藏数据、文件名与剪贴板内容 |
@@ -34,7 +35,9 @@ npm run test:browser
 | `fidelity` | 在相同的四档像素密度下对照 DOM 截图和导出 SVG，覆盖圆角、边框、平移、旋转装饰、文字和列表 |
 | `extension` | 在独立 Chrome 中验证两种安装目录、原地更新、快捷键注册和含中文及空格的路径，检查实际下载的 PNG、可编辑 SVG、转曲 SVG 和图标提示 |
 
-`picker`、`state`、`viewport` 和 `image-access` 使用浏览器的 `ClipboardItem`，模拟系统剪贴板的写入接口。它们能验证写入时机、数据类型和内容，无法验证系统授权或粘贴目标的兼容性。
+`clipboard`、`picker`、`state`、`viewport` 和 `image-access` 使用浏览器的 `ClipboardItem`，模拟系统剪贴板的写入接口。它们能验证写入时机、数据类型和内容，无法验证系统授权或粘贴目标的兼容性。
+
+复制图片时，[clipboard.js](extension/clipboard.js) 在用户操作期间就提交一个 `ClipboardItem`。SVG 模式下，配套 PNG 由 [raster.js](extension/raster.js) 绘制已生成的 SVG，两份数据一起就绪。保持这条路径只采集一次组件，避免重新加载图片或申请授权。单独复制源码时只写入 `text/plain`。不要给图片附加源码，有些应用会优先粘贴文本。
 
 每次浏览器回归都会打印本地报告目录 `.scratchpad/browser-report-*/`。视觉回归在其中的 `visual/` 保存参考截图、差异图和 JSON 报告。修复绘制偏差时，请用最小组件复现，并用浏览器原始截图作为参照。平台、报告文件和桌面验收步骤见[兼容性说明](docs/compatibility.md)。
 

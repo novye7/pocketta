@@ -69,7 +69,9 @@
 
     let download, copied;
     HTMLAnchorElement.prototype.click = function () { download = { name: this.download, href: this.href }; };
-    navigator.clipboard.write = async ([item]) => { copied = await item.getType("text/plain"); };
+    navigator.clipboard.write = async ([item]) => {
+      copied = { svg: await item.getType("image/svg+xml"), png: await item.getType("image/png") };
+    };
     picker.open(card);
     const ui = id => document.getElementById("pocketta").shadowRoot.getElementById(id);
     ui("format").querySelector("[data-value=svg]").click();
@@ -77,9 +79,10 @@
     await until(() => download && !ui("download").disabled);
     ui("copy").click();
     await until(() => copied && !ui("copy").disabled);
-    check(download.name === "New 83%.svg" && await labels(copied) === "New 83%" &&
-      await copied.text() === (await (await fetch(download.href)).text()).split("\n").slice(1).join("\n"),
-      "Picker, copied markup and filename agree on page two");
+    const file = await (await fetch(download.href)).text();
+    check(download.name === "New 83%.svg" && await labels(copied.svg) === "New 83%" &&
+      await copied.svg.text() === file.slice(file.indexOf("<svg")) && await pixel(copied.png, 420, 28) === green,
+      "Both clipboard images and the downloaded file agree on page two");
     picker.close();
 
     const table = '<table style="width:240px;border-collapse:collapse;font:16px/32px sans-serif"><tbody>' +
