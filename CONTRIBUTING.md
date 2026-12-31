@@ -53,6 +53,7 @@ npm run test:browser
 [工作流](.github/workflows/compatibility.yml) 在默认分支每天 UTC 01:17（北京时间 09:17）运行。仓库变量 `POCKETTA_MONITOR_ENABLED` 设为 `true` 时才启用每日检查。可从 Actions 手动运行。手动运行默认只写摘要，选择 `notify` 才会在默认分支更新 Issue。GitHub 可能延迟、跳过或停用定时任务，排查漏跑时先查看 Actions 的运行历史。
 
 - 固定样例与推送时共用 [扩展检查](.github/workflows/check.yml)。保留旧版丢失回复标记的最小复现。两栏卡片、语义表格、矢量图和纯文本见 [兼容性样例](tests/compatibility.browser.js)，表单状态与不可读取图片见 [渲染样例](tests/renderer.browser.js)，交互与滚动见 [选取样例](tests/picker.browser.js)。
+- 推送和拉取请求默认在 Intel macOS 上检查，每日监测使用 Ubuntu。如果某种运行机一直排队，可在 Actions 的 Extension checks 中手动选择 Intel macOS、Apple 芯片 macOS 或 Ubuntu。没有分配到运行机时，扩展测试还未开始。
 - 线上检查使用 [公开测试对话](scripts/compatibility/pages.mjs)。仅加入获准公开、可用于兼容性验证的链接。浏览器以未登录状态打开页面，不提交消息，不绕过验证，不向日志写入回答、截图或下载文件名。临时导出文件在检查后删除。不要提供个人登录凭据。
 - 在本机用 `node scripts/compatibility/run.mjs development extension` 测试当前扩展。若已准备好发行版源码，使用 `node scripts/compatibility/run.mjs release 路径`，该目录须包含发行版的 manifest。每次商店更新后，应同步更新工作流中第二次 checkout 的提交号，并核对源码与上架包。这里加载的是解压版扩展，商店安装和更新另行验收。
 - 表锁、Attention 两页检查指定图示，其余三页检查表格。先确认对话文字和目标位置，再验证悬停、选区、PNG 解码与 SVG 内容。每页验证一个代表性目标。若固定样例出现故障，优先排查插件或测试环境。链接失效、登录要求、遮挡和超时会单列，不会触发“插件已恢复”的结论。

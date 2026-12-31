@@ -3,6 +3,16 @@ name: Extension checks
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: GitHub-hosted browser test environment
+        type: choice
+        default: macos-15-intel
+        options:
+          - macos-15-intel
+          - macos-15
+          - ubuntu-24.04
   workflow_call:
     inputs:
       runner:
@@ -20,7 +30,7 @@ permissions:
 
 jobs:
   check:
-    runs-on: ${{ inputs.runner || 'macos-15' }}
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     # An independent job verifies a first failure in the scheduled workflow.
     continue-on-error: ${{ inputs.retryable || false }}
     outputs:
