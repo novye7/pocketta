@@ -29,8 +29,10 @@
         // Some Chromium builds finish the height animation one frame earlier.
         await wait(() => {
           const visible = getComputedStyle(drawer.firstElementChild).visibility === "visible";
-          return visible === open && (open ? drawer.offsetHeight >= drawer.querySelector(".panel").offsetHeight : drawer.offsetHeight === 0);
+          const panelHeight = drawer.querySelector(".panel").offsetHeight;
+          return visible === open && (open ? panelHeight > 0 && drawer.offsetHeight >= panelHeight : !panelHeight && !drawer.offsetHeight);
         });
+        assert(drawer.inert !== open, "Only open settings receive keyboard focus");
         await new Promise(requestAnimationFrame);
         const bar = ui().getElementById("bar").getBoundingClientRect();
         assert(bar.left >= 0 && bar.right <= innerWidth && bar.top >= 0 && bar.bottom <= innerHeight, `${format} toolbar fits a 280px window with options ${open ? "open" : "closed"}`);

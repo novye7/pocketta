@@ -160,6 +160,9 @@
       .fold[data-open] { grid-template-rows:1fr; }
       .fold > div { min-height:0; overflow:hidden; }
       .fold:not([data-open]) > div { visibility:hidden; transition:visibility 0s .26s; }
+      /* Remove the controls from layout at the end of the closing animation.
+         Visibility inherited through a clipped grid is unreliable in Chromium. */
+      #drawer:not([data-open]) .panel { display:none; transition:display .26s allow-discrete; }
       .panel, .feedback { margin:4px 0 0; }
       .bar[data-grow="up"] .fold :is(.panel,.feedback) { margin:0 0 4px; }
       .panel { background:var(--panel); border-radius:11px; padding:6px 9px; }
@@ -231,7 +234,7 @@
         <i class="sep"></i>
         <button id="close" class="icon" aria-label="退出导出" data-tip="退出" data-key="Esc">${icons.close}</button>
       </div>
-      <div class="fold t" id="drawer"><div><div class="panel">
+      <div class="fold t" id="drawer" inert><div><div class="panel">
         <div class="options">
           <span class="opt" id="background-option"><span class="name">背景</span>${segment("surface", "背景", [["page", "页面底色"], ["transparent", "透明"]])}</span>
           <span class="opt" data-for="png"><span class="name">清晰度</span>${segment("scale", "清晰度", [["1", "1×"], ["2", "2×"], ["3", "3×"]])}</span>
@@ -463,6 +466,7 @@
         applyHints();
       }
       $("drawer").toggleAttribute("data-open", open);
+      $("drawer").inert = !open;
       $("more").setAttribute("aria-expanded", String(open));
       sync();
     }
