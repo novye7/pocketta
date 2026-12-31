@@ -18,9 +18,11 @@ const report = browserReport(root, tests);
 let session;
 const call = (args, input, env = process.env, name = session) =>
   browser(["--session", name, ...args], { cwd: root, input, env });
-const evaluate = code => call(["eval", "--stdin"], code);
-function fixtures(tests) {
-  call(["open"]);
+function fixtures(tests, call) {
+  const evaluate = code => call(["eval", "--stdin"], code);
+  // DOM screenshots can use LCD subpixel colours, while SVG on canvas
+  // uses grayscale antialiasing. Match them only for the pixel comparison.
+  call(tests[0] === "fidelity" ? ["--args", "--disable-lcd-text", "open"] : ["open"]);
   report.environment.browser = evaluate("navigator.userAgent").match(/(?:HeadlessChrome|Chrome)\/[\d.]+/)?.[0];
   // Intercept before navigation, so fixtures never fetch a real conversation.
   call(["network", "route", "https://chatgpt.com/ui-export-test", "--body", "{}"]);
@@ -87,15 +89,18 @@ function fixtures(tests) {
 try {
   report.environment.cli = browser(["--version"]).trim();
   session = browser(["session", "id", "--scope", "worktree", "--prefix", "uikit-regression"], { cwd: root }).trim();
-  const ordinary = tests.filter(name => !["extension", "image-access"].includes(name));
-  if (ordinary.length) {
+  const ordinary = tests.filter(name => !["extension", "image-access", "fidelity"].includes(name));
+  const visual = tests.filter(name => name === "fidelity");
+  for (const group of [ordinary, visual]) {
+    if (!group.length) continue;
+    const run = group === visual ? (args, input) => call(args, input, process.env, session + "-visual") : call;
     try {
-      fixtures(ordinary);
+      fixtures(group, run);
     } catch (error) {
-      report.screenshot(call);
+      report.screenshot(run);
       throw error;
     } finally {
-      call(["close"]);
+      run(["close"]);
     }
   }
   for (const [name, test] of [["extension", testExtension], ["image-access", testImageAccess]]) {

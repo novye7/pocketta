@@ -40,6 +40,8 @@ gh workflow run check.yml --ref main -f runner=windows-2025
 | `visual/dom-*.png` | 各像素比下的原始浏览器截图。 |
 | `visual/comparison-*.png`、`visual/report-*.json` | 依次对照原图、SVG 和差异图。黄色表示边缘误差，红色表示计入偏差的像素。每个样例的偏差须小于 0.7%。 |
 
+浏览器可能用彩色子像素绘制屏幕文字，SVG 画到画布上时采用灰度抗锯齿。只有 `fidelity` 的独立浏览器使用 `--disable-lcd-text` 让两边使用相同的抗锯齿方式。其余检查和扩展运行时保留浏览器默认设置。
+
 本机复现见[贡献指南](../CONTRIBUTING.md#运行与检查)。例如 `npm run test:browser -- display fidelity` 可单独检查四档像素比。提交问题前请移除个人信息。
 
 ## 发版前还需在桌面验证
