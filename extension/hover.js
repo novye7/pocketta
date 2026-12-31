@@ -117,7 +117,9 @@
     const node = event.target;
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
-      if (node !== lastNode) {
+      // A reply can add its component marker after the pointer has already
+      // entered a child, or move that child under a new container.
+      if (node !== lastNode || !lastFound?.isConnected || !lastFound.contains(node)) {
         lastNode = node;
         lastFound = globalThis.__chatgptUIExportComponents.top(node);
       }
