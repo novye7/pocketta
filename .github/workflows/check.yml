@@ -1,6 +1,10 @@
 name: Extension checks
 
-on: [push, pull_request]
+on:
+  push:
+    branches-ignore: [ci/compatibility]
+  pull_request:
+  workflow_call:
 
 permissions:
   contents: read
@@ -11,6 +15,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
