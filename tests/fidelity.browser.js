@@ -38,7 +38,11 @@
     ["legend-dashes", 240, 72, "background:white;",
       '<div style="width:108px;border-top:4px dashed #2964bf;height:28px"></div><div style="width:202px;border-top:2px dashed black"></div>'],
     ["bidi", 320, 96, "background:white;",
-      '<div dir="rtl" lang="ar" style="font:22px/44px Arial">متابعة الطلب 2026</div><div dir="rtl" lang="ar" style="font:18px/40px Arial">المرحلة 2 من 4</div>']
+      '<div dir="rtl" lang="ar" style="font:22px/44px Arial">متابعة الطلب 2026</div><div dir="rtl" lang="ar" style="font:18px/40px Arial">المرحلة 2 من 4</div>'],
+    ["mixed-label", 360, 96, "background:white;font:16px/32px system-ui,sans-serif;",
+      '<div lang="zh-CN">季度收入 Revenue 42.5%</div><b>¥ 1,234.00</b>'],
+    ["small-type", 320, 96, "background:white;font:12px/24px sans-serif;",
+      '<div>同比 +12.3% · Q4</div><div style="font-weight:700">x² + y² ≤ 100</div>']
   ];
   const image = async url => {
     const node = new Image();
@@ -79,7 +83,9 @@
     document.body.append(host);
     for (const [index, [name, width, height, style, html = ""]] of cases.entries()) {
       const x = index === 0 ? 16 : 16 + ((index - 1) % 3) * 400;
-      const y = index === 0 ? 36 : 130 + Math.floor((index - 1) / 3) * 170;
+      // Keep the crop origin on a physical pixel even at 125% and 150%.
+      // Fractional geometry inside each sample is deliberately unchanged.
+      const y = index === 0 ? 36 : 132 + Math.floor((index - 1) / 3) * 172;
       const label = document.createElement("div");
       label.style.cssText = `position:absolute;left:${x}px;top:${y - 24}px;`;
       label.textContent = name;
@@ -146,5 +152,5 @@
     }
     return { report, proof: proof.toDataURL("image/png").split(",")[1] };
   }
-  globalThis.__uiExportFidelity = { setup, compare, cleanup, height: 150 + Math.ceil((cases.length - 1) / 3) * 170 };
+  globalThis.__uiExportFidelity = { setup, compare, cleanup, height: 152 + Math.ceil((cases.length - 1) / 3) * 172 };
 })();

@@ -339,6 +339,7 @@
 
     // Outlined text: one shared path per distinct glyph, placed with <use>.
     const Outline = globalThis.__chatgptUIExportOutline;
+    if (outline) Outline.clearCache?.();
     const glyphIds = new Map();
     function outlinedLine(line, characters, baseline, style, parent) {
       const group = create("g", { ...paint(style.color), "aria-label": characters.join("").trim() }, parent);

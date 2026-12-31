@@ -75,6 +75,17 @@
     return record;
   };
 
+  // Layout can trigger a web font download. Only wait for families used in
+  // this selection, so a font elsewhere in a long conversation can't block it.
+  function pendingFonts(nodes) {
+    const family = name => name.trim().replace(/^["']|["']$/g, "").toLowerCase();
+    const used = new Set();
+    for (const node of nodes) {
+      for (const name of getComputedStyle(node).fontFamily.split(",")) used.add(family(name));
+    }
+    return [...document.fonts].filter(face => face.status === "loading" && used.has(family(face.family)));
+  }
+
   // Resource fetching and cooperative yields split capture across frames.
   // Never combine an old clone with newer content or layout. MutationObserver
   // alone misses scrolling, form properties and responsive image changes.
@@ -125,6 +136,20 @@
     const originals = [source, ...source.querySelectorAll("*")];
     const copies = [clone, ...clone.querySelectorAll("*")];
     if (originals.length > MAX_NODES || copies.length !== originals.length) throw new Error("选取内容过多，请缩小选取范围。");
+    if (document.fonts?.status === "loading") {
+      const fonts = pendingFonts(originals);
+      if (fonts.length) {
+        const guard = watchSelection(source);
+        try {
+          // A failed face settles on the browser's fallback. Recheck the
+          // selection before measuring text or clipping the viewport.
+          await bounded(Promise.allSettled(fonts.map(font => font.loaded)), signal, 2000, "字体加载超时。");
+          guard.check();
+        } finally {
+          guard.close();
+        }
+      }
+    }
     const view = globalThis.__pockettaViewport.measure(source, originals);
     const { bounds, hidden } = view;
     const width = Math.ceil(bounds.width);

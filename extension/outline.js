@@ -169,5 +169,7 @@
     return result;
   }
 
-  globalThis.__chatgptUIExportOutline = Object.freeze({ version: VERSION, glyph, contours, simplify, unavailable });
+  // A web font can replace a fallback without changing the CSS font string.
+  // Reuse glyphs within one drawing only.
+  globalThis.__chatgptUIExportOutline = Object.freeze({ version: VERSION, glyph, contours, simplify, unavailable, clearCache: () => cache.clear() });
 })();
