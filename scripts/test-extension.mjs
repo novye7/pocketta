@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, cpSync, mkdirSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
-import { setTimeout as wait } from "node:timers/promises";
+import { waitForDownload } from "./download.mjs";
 
 // Exercise Chrome's actual content scripts, worker and downloads. The renderer
 // fixtures run in the page world and cannot detect packaging errors.
@@ -62,12 +62,11 @@ export async function testExtension(root, run, session) {
         call(["press", format[0]]);
         call(["press", "Enter"]);
         const path = join(downloads, "Pocketta." + format);
-        for (let i = 0; i < 100 && !existsSync(path); i++) await wait(100);
+        const bytes = await waitForDownload(path, format);
         if (update) {
           const notice = call(["eval", 'document.querySelector("#pocketta").shadowRoot.getElementById("notice-text").textContent']);
           assert.match(notice, /1 个来源图标/, "Expected updated source icon handling, got " + notice);
         }
-        const bytes = readFileSync(path);
         if (format === "png") {
           assert.equal(bytes.toString("hex", 0, 8), "89504e470d0a1a0a");
           assert.deepEqual([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], [600, 240]);
@@ -91,8 +90,7 @@ export async function testExtension(root, run, session) {
         call(["press", "s"]);
         call(["press", "Enter"]);
         const path = join(downloads, "Selected.svg");
-        for (let i = 0; i < 100 && !existsSync(path); i++) await wait(100);
-        const svg = readFileSync(path, "utf8");
+        const svg = (await waitForDownload(path, "svg")).toString();
         assert.match(svg, />Selected<\/text>/);
         assert.doesNotMatch(svg, /Outside/);
         console.log("extension: local self-check and manual SVG export without ChatGPT markers");

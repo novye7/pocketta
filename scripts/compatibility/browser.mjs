@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 import { pages, inspectPage, locate } from "./pages.mjs";
+import { readDownload } from "../download.mjs";
 
 const chip = 'document.querySelector("#pocketta-hover")?.shadowRoot.querySelector("button[data-on]")';
 const picker = 'document.querySelector("#pocketta")?.shadowRoot';
@@ -126,11 +127,11 @@ export async function probe(extension, samples = pages) {
         run(["press", "Enter"]);
         const file = await until(() => {
           const name = readdirSync(downloads).find(name => name.endsWith("." + format));
-          if (name) return join(downloads, name);
+          if (name) return readDownload(join(downloads, name), format);
           if (evaluate(`!!${picker}?.querySelector('#notice[data-open][data-kind="error"]')`)) return "error";
         }, 22000);
-        if (!file || file === "error" || statSync(file).size > 12000000) return result;
-        files[format] = readFileSync(file).toString("base64");
+        if (!file || file === "error") return result;
+        files[format] = file.toString("base64");
       }
       run(["open", "about:blank"]);
       for (const [format, data] of Object.entries(files)) {
