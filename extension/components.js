@@ -67,8 +67,8 @@
     const type = node.getAttribute("data-d-component");
     if (node instanceof SVGSVGElement) return type === "svg" || (!type && semantic(node));
     if (!(node instanceof HTMLElement)) return false;
-    // A table component is a full-bleed scrolling frame; the table inside it is
-    // the part worth exporting, so the table element stands for the component.
+    // The table is the selectable component. Its own scrolling frame can
+    // further constrain the export, without including surrounding controls.
     if (node.localName === "table") {
       return type === "table" || (!type && (node.parentElement?.closest("[data-d-component]")?.getAttribute("data-d-component") === "table" || semantic(node)));
     }
@@ -244,19 +244,24 @@
 
   const label = node => NAMES[typeOf(node)] || "组件";
 
-  /** The first line of text in a component, for naming the exported file. */
-  function title(node) {
-    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-      if (!text.data.trim()) continue;
-      const block = text.parentElement.closest("[data-d-text-flow], th, td") || text.parentElement;
-      return (node.contains(block) ? block.textContent : text.data).replace(/\s+/g, " ").trim();
+  // Never include the conversation scroller. A long card can extend beyond
+  // the window, even when an inner table has a separate horizontal viewport.
+  function tableFrames(node) {
+    const frames = [];
+    if (!(node instanceof HTMLTableElement)) return frames;
+    for (let p = node.parentElement; p && p !== document.body && !p.matches(ROOT); p = p.parentElement) {
+      const style = getComputedStyle(p);
+      if ((p.scrollWidth > p.clientWidth && style.overflowX !== "visible") ||
+          (p.scrollHeight > p.clientHeight && style.overflowY !== "visible")) frames.push(p);
+      if (p.matches('[data-d-component="table"]')) break;
     }
-    return node.getAttribute("alt") || node.getAttribute("aria-label") || "";
+    return frames;
   }
+
+  const title = node => globalThis.__pockettaViewport?.measure(node).title() || "";
 
   globalThis.__chatgptUIExportComponents = Object.freeze({
     version: VERSION, replies, composer, column, isComponent, isSourceIcon, isVisible, ladder, manualLadder, top, outer, inner, all,
-    positionOf, remember, keyOf, resolve, stillSelected, label, title
+    positionOf, remember, keyOf, resolve, stillSelected, label, title, tableFrames
   });
 })();

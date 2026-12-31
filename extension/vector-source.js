@@ -59,14 +59,26 @@
     const ids = new Map();
     const refs = [];
     let count = 0;
-    function visit(node, live) {
+    function visit(node, live, definition = false) {
       const tag = node.localName;
       if (++count > 16000) reject("SVG 节点过多");
-      if (["script","set","animate","animateMotion","animateTransform"].includes(tag)) return null;
+      if (["script","set","animate","animateMotion","animateTransform","title","desc"].includes(tag)) return null;
+      definition ||= ["defs", "symbol", "clipPath", "linearGradient", "radialGradient"].includes(tag);
+      const style = live?.isConnected ? getComputedStyle(live) : node.style;
+      if (!definition && node !== copy) {
+        const value = key => style?.getPropertyValue(key) || node.getAttribute(key);
+        if (value("display") === "none" || ["hidden", "collapse"].includes(value("visibility")) ||
+            parseFloat(value("opacity")) === 0) return null;
+        if (live && ["text", "tspan", "foreignObject"].includes(tag)) {
+          const area = source.getBoundingClientRect();
+          const box = live.getBoundingClientRect();
+          if (!globalThis.__pockettaViewport.intersects(area, box)) return null;
+          if (!globalThis.__pockettaViewport.contains(area, box, 1)) reject("图表文字未完整显示");
+        }
+      }
       if (tag === "foreignObject") return labelText(live || node);
       if (node.namespaceURI !== NS || !tags.has(tag)) reject("SVG 中包含不支持的元素 " + tag);
       const out = make(tag);
-      const style = live?.isConnected ? getComputedStyle(live) : node.style;
       if (!live && [...node.style].some(key => !attributes.has(key))) reject("源图包含不支持的内联样式");
       function set(key, value) {
         if (key === "id") {
@@ -102,16 +114,36 @@
       let i = 0;
       for (const child of node.childNodes) {
         if (child.nodeType === Node.ELEMENT_NODE) {
-          const result = visit(child, live?.children[i++]);
+          const result = visit(child, live?.children[i++], definition);
           if (result) out.append(result);
-        } else if (child.nodeType === Node.TEXT_NODE && ["text","tspan","title","desc"].includes(tag)) out.append(child.data);
+        } else if (child.nodeType === Node.TEXT_NODE && ["text","tspan"].includes(tag)) out.append(child.data);
       }
       return out;
     }
     const svg = visit(copy,source);
+    // Keep only definitions reachable from visible shapes. A symbol library
+    // can also contain the text for a different tab or chart.
+    const referenced = new Set();
+    const byId = new Map([...svg.querySelectorAll("[id]")].map(node => [node.id, node]));
+    const references = new Map();
     for (const [node,key,target] of refs) {
       if (!ids.has(target)) reject("SVG 缺少引用定义");
       node.setAttribute(key,key === "href" ? "#" + ids.get(target) : "url(#" + ids.get(target) + ")");
+      if (!references.has(node)) references.set(node, []);
+      references.get(node).push(byId.get(ids.get(target)));
+    }
+    const pending = [svg];
+    while (pending.length) {
+      const node = pending.pop();
+      if (!node || referenced.has(node)) continue;
+      referenced.add(node);
+      for (const child of node.children) {
+        if (!["defs","symbol"].includes(child.localName)) pending.push(child);
+      }
+      pending.push(...(references.get(node) || []));
+    }
+    for (const node of [...svg.querySelectorAll("defs *,symbol,symbol *")].reverse()) {
+      if (!referenced.has(node) && !node.children.length) node.remove();
     }
     return svg;
   }

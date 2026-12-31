@@ -113,10 +113,6 @@
     const Color = globalThis.__chatgptUIExportColor;
     if (!Color) throw new Error("请重新加载扩展后重试。");
     const rect = source.getBoundingClientRect();
-    const width = Math.ceil(rect.width);
-    const height = Math.ceil(rect.height);
-    if (!width || !height) throw new Error("组件当前没有可导出的尺寸。");
-
     const originalRootStyle = getComputedStyle(source);
     const rootChrome = {
       opacity: originalRootStyle.opacity, zIndex: originalRootStyle.zIndex,
@@ -126,22 +122,34 @@
     const originals = [source, ...source.querySelectorAll("*")];
     const copies = [clone, ...clone.querySelectorAll("*")];
     if (originals.length > MAX_NODES || copies.length !== originals.length) throw new Error("选取内容过多，请缩小选取范围。");
-    if (originals.some(node => node.shadowRoot)) throw new Error("暂不支持包含 Shadow DOM 的组件。");
-    if (originals.some(node => UNSUPPORTED_TAGS.has(node.localName))) throw new Error("暂不支持 Canvas、媒体或 iframe，请缩小选取范围后重试。");
+    const view = globalThis.__pockettaViewport.measure(source, originals);
+    const { bounds, hidden } = view;
+    const width = Math.ceil(bounds.width);
+    const height = Math.ceil(bounds.height);
+    if (width <= 0 || height <= 0 || hidden.has(source)) throw new Error("组件当前没有可导出的尺寸。");
+    const title = view.title();
+    if (originals.some(node => !hidden.has(node) && node.shadowRoot)) throw new Error("暂不支持包含 Shadow DOM 的组件。");
+    if (originals.some(node => !hidden.has(node) && UNSUPPORTED_TAGS.has(node.localName))) throw new Error("暂不支持 Canvas、媒体或 iframe，请缩小选取范围后重试。");
 
     const pace = pacer(signal);
     const styleAt = (index, pseudo = null) => getComputedStyle(originals[index], pseudo);
-    const guard = watch(source, originals, rect);
+    const guard = watch(source, [...view.frames, ...originals], rect);
     try {
-      const { inlineAsset, skipped } = await embedAssets({ originals, copies, signal, pace, vector: wantScene });
+      const { inlineAsset, skipped } = await embedAssets({ originals, copies, signal, pace, vector: wantScene, hidden });
       assertActive(signal);
       guard.check();
       // Only the SVG renderer reads the scene, so its limits must not stop a PNG.
-      const scene = wantScene ? await buildScene({ source, clone, pace, origin: rect, width, height, compactText, skipped }) : null;
-      const rules = wantScene ? "" : await exportStyles({ copies, styleAt, inlineAsset, rootChrome, width: rect.width, height: rect.height, pace });
+      const scene = wantScene ? await buildScene({ source, clone, pace, origin: bounds, width, height, compactText, skipped, view }) : null;
+      const rules = wantScene ? "" : await exportStyles({ originals, copies, styleAt, inlineAsset, rootChrome, width: rect.width, height: rect.height, pace, hidden });
+      if (!wantScene) {
+        view.scroll(copies);
+        if (view.frames.length) Object.assign(clone.style, {
+          position: "relative", left: `${rect.left - bounds.left}px`, top: `${rect.top - bounds.top}px`
+        });
+      }
       assertActive(signal);
       guard.check();
-      return { scene, clone, rules, width, height, ambient: Color.ambientBackground(source), skippedIcons: skipped.size };
+      return { scene, clone, rules, width, height, title, ambient: Color.ambientBackground(source), skippedIcons: skipped.size };
     } finally {
       guard.close();
     }
@@ -149,7 +157,7 @@
 
   // ---- assets -------------------------------------------------------------
 
-  async function embedAssets({ originals, copies, signal, pace, vector }) {
+  async function embedAssets({ originals, copies, signal, pace, vector, hidden }) {
     const skipped = new Set();
     const assetCache = new Map();
     const spriteCache = new Map();
@@ -237,6 +245,10 @@
       const original = originals[index];
       const copy = copies[index];
       for (const attribute of [...copy.attributes]) if (/^on/i.test(attribute.name)) copy.removeAttribute(attribute.name);
+      if (hidden.has(original)) {
+        for (const name of ["src", "srcset", "srcdoc", "poster", "data", "href", "xlink:href"]) copy.removeAttribute(name);
+        continue;
+      }
       if (original instanceof HTMLImageElement) {
         // Without the optional classifier, keep treating images as required.
         const optional = index > 0 && globalThis.__chatgptUIExportComponents?.isSourceIcon?.(original);
@@ -341,7 +353,8 @@
     record.rect = { x: 0, y: 0, width, height };
   }
 
-  async function buildScene({ source, clone, pace, width, height, origin, compactText, skipped }) {
+  async function buildScene({ source, clone, pace, width, height, origin, compactText, skipped, view }) {
+    const { intersects, contains, folded } = globalThis.__pockettaViewport;
     const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
     let characters = 0;
     const relRect = (node, style) => {
@@ -370,25 +383,27 @@
     });
 
     function textRuns(measured, style) {
+      const area = view.limits.get(measured.parentElement);
+      if (!area || folded(measured)) return [];
       const range = document.createRange();
       const text = measured.data;
+      count(text.length);
       if (compactText && simpleLine(text, style)) {
         range.selectNodeContents(measured);
         const rects = range.getClientRects();
-        if (rects.length === 1 && rects[0].width && rects[0].height) {
-          count(text.length);
+        if (rects.length === 1 && rects[0].width && rects[0].height && contains(area, rects[0])) {
           return [textRun(text, rects[0])];
         }
       }
       const runs = [];
       for (const part of segmenter.segment(text)) {
-        count(1);
         range.setStart(measured, part.index);
         range.setEnd(measured, part.index + part.segment.length);
         const box = range.getBoundingClientRect();
         // Collapsed white space and line breaks have no box; visible spaces do,
         // and are kept so the exported text stays readable and searchable.
-        if (!box.width || !box.height) continue;
+        if (!box.width || !box.height || !intersects(area, box)) continue;
+        if (part.segment.trim() && !contains(area, box, 1)) throw new Error("部分文字在显示范围之外，请使用 PNG。");
         runs.push(textRun(part.segment.trim() ? part.segment : " ", box));
       }
       return runs;
@@ -432,9 +447,12 @@
           }
           continue;
         }
-        if (child.nodeType !== Node.ELEMENT_NODE || skipped.has(childCopy)) continue;
+        if (child.nodeType !== Node.ELEMENT_NODE || skipped.has(childCopy) || view.hidden.has(child)) continue;
         const style = getComputedStyle(child);
-        if (SKIP_TAGS.has(child.localName) || style.display === "none" || style.visibility !== "visible" || Number(style.opacity) === 0) continue;
+        if (SKIP_TAGS.has(child.localName)) continue;
+        if ((child instanceof SVGSVGElement || child instanceof HTMLImageElement) && view.partial.has(child)) {
+          throw new Error("部分图表在显示范围之外，请使用 PNG。");
+        }
         const record = {
           kind: "element", tag: child.localName, node: child, copy: childCopy,
           rect: relRect(child, style), style: styleRecord(style), children: []
@@ -478,7 +496,7 @@
     const rootStyle = styleRecord(computed);
     const root = {
       kind: "element", tag: source.localName, node: source, copy: clone, clip: false,
-      rect: { x: 0, y: 0, width: origin.width, height: origin.height }, style: rootStyle, children: []
+      rect: relRect(source, computed), style: rootStyle, children: []
     };
     // A standalone chart uses the same sanitized vector import as an inline SVG.
     if (source instanceof SVGSVGElement) return { root: { ...root, kind: "icon" }, width, height };
@@ -514,7 +532,7 @@
 
   // Freezes the clone's resolved styles and returns the style sheet that goes
   // with it into the PNG.
-  async function exportStyles({ copies, styleAt, inlineAsset, rootChrome, width, height, pace }) {
+  async function exportStyles({ originals, copies, styleAt, inlineAsset, rootChrome, width, height, pace, hidden }) {
     const names = properties();
     // Local SVG fragment references are preserved; other assets are embedded.
     const embed = async value => {
@@ -524,15 +542,19 @@
       }
       return value;
     };
-    const declarationsOf = async style => {
+    const declarationsOf = async (style, invisible = false) => {
       let shared = "";
       let own = "";
       for (const property of names) {
         let value = style.getPropertyValue(property);
-        if (value.includes("url(")) value = await embed(value);
+        if (value.includes("url(")) {
+          if (invisible) continue;
+          value = await embed(value);
+        }
         if (OWN.has(property)) own += `${property}:${value};`;
         else shared += `${property}:${value};`;
       }
+      if (invisible) own += "visibility:hidden!important;";
       return { shared, own };
     };
     // Every resolved style is read before any is written: freezing a parent
@@ -541,7 +563,9 @@
     const pseudoRules = [];
     for (let index = 0; index < copies.length; index++) {
       if (pace.due()) await pace.rest();
-      styles[index] = await declarationsOf(styleAt(index));
+      const invisible = hidden.has(originals[index]);
+      styles[index] = await declarationsOf(styleAt(index), invisible);
+      if (invisible) continue;
       for (const pseudo of ["::before", "::after"]) {
         const pseudoStyle = styleAt(index, pseudo);
         if (["none", "normal"].includes(pseudoStyle.content)) continue;

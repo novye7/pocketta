@@ -33,6 +33,7 @@
   function exportHint(error) {
     const reason = typeof error?.message === "string" ? error.message : "";
     if (error?.code === "changed") return "内容已变化，请确认后重试。";
+    if (error?.code === "viewport") return "无法完整保留当前画面。" + screenshotTip;
     if (error?.fallback === "live") {
       return /彩色/.test(reason) ? "彩色表情或文字无法保留原样。" : "部分文字无法保留原样。";
     }
@@ -388,6 +389,7 @@
 
     function syncSize(rect = current()?.getBoundingClientRect()) {
       if (!rect) return;
+      if (selected instanceof HTMLTableElement) rect = globalThis.__pockettaViewport.boundsOf(selected);
       const factor = settings.format === "png" ? settings.scale : 1;
       const size = `${Math.ceil(rect.width) * factor} × ${Math.ceil(rect.height) * factor}`;
       if ($("size").textContent !== size) $("size").textContent = size;
@@ -881,8 +883,8 @@
 
     // ---- export -------------------------------------------------------------
 
-    function fileName(node, extension) {
-      const title = Components.title(node).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").replace(/^[\s.]+/, "");
+    function fileName(text, extension) {
+      const title = text.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").replace(/^[\s.]+/, "");
       // Keep surrogate pairs intact and avoid reserved Windows device names.
       const base = Array.from(title).slice(0, 40).join("").replace(/[\s.]+$/, "") || "chatgpt-ui";
       const reserved = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(base);
@@ -928,7 +930,6 @@
       setState(kind, "busy");
       clearNotice();
       try {
-        const name = kind === "download" ? fileName(node, format) : "";
         const rendering = globalThis.__chatgptUIExportRenderer.render(node, {
           format, scale, surface: transparent ? "transparent" : "page",
           text: outlined ? "outline" : "live", signal
@@ -941,7 +942,7 @@
         if (kind === "copy") await copy(rendering, format);
         const result = await rendering;
         if (closed || signal.aborted || selected !== node) return;
-        if (kind === "download") download(result, name);
+        if (kind === "download") download(result, fileName(result.title || "", format));
         replay(frame, "data-flash");
         setState(kind, "done");
         const message = kind === "copy" ? "已复制到剪贴板" : "已开始下载";

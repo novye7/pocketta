@@ -24,7 +24,7 @@
   reply.style.cssText = "width:460px;margin:160px 20px";
   document.body.append(reply);
   const ui = id => document.getElementById("pocketta").shadowRoot.getElementById(id);
-  const card = n => '<section data-d-component="card" style="height:84px;padding:10px;background:white"><b>Report</b><p>' + n + '</p></section>';
+  const card = n => '<section data-d-component="card" style="min-height:84px;padding:10px;background:white"><b>Report</b><p>' + n + '</p></section>';
   const set = (...items) => { reply.innerHTML = items.map(card).join(""); };
   const files = [], copies = [];
   const click = HTMLAnchorElement.prototype.click;
@@ -61,7 +61,8 @@
     const save = async () => {
       const count = files.length;
       ui("download").click();
-      await until(() => !ui("download").disabled && files.length > count, "expected file");
+      await until(() => !ui("download").disabled, "download finishes");
+      if (files.length === count) throw new Error("Expected file: " + ui("notice-text").textContent);
       const xml = await (await fetch(files.at(-1).url)).text();
       return new DOMParser().parseFromString(xml, "image/svg+xml").documentElement.textContent;
     };

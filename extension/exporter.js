@@ -35,14 +35,14 @@
         });
         return {
           blob: new Blob([result.svg], { type: "image/svg+xml;charset=utf-8" }),
-          width: result.width, height: result.height, format, skippedIcons: capture.skippedIcons
+          width: result.width, height: result.height, format, title: capture.title, skippedIcons: capture.skippedIcons
         };
       }
       const result = await globalThis.__chatgptUIExportRaster.render({
         clone: capture.clone, rules: capture.rules,
         ambient: capture.ambient, surface, scale, width: capture.width, height: capture.height, signal
       });
-      return { ...result, skippedIcons: capture.skippedIcons };
+      return { ...result, title: capture.title, skippedIcons: capture.skippedIcons };
     } catch (error) {
       if (format === "svg" && !error?.fallback && error?.name !== "AbortError" && /PNG/.test(error?.message || "")) error.fallback = "png";
       throw error;

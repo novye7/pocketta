@@ -23,6 +23,7 @@ npm run test:browser
 | `renderer` | PNG 尺寸和透明度、SVG 视口与文字定位、二维变换、图片读取、转曲、取消与失败提示 |
 | `picker` | 悬停入口、选区层级、键盘、复制和下载、离屏返回和对话虚拟滚动 |
 | `state` | 同名卡片重排、选区失效、延迟加载期间的内容变化和复制取消 |
+| `viewport` | 横向翻页、独立和嵌套表格、折叠、隐藏数据、文件名与剪贴板内容 |
 | `compatibility` | 三种回复结构、缺失标记、表格和独立图表、用户消息排除、手动点选和本机检查 |
 | `layout` | 窄屏布局、选项开合、导出尺寸变化 |
 | `fidelity` | 在 1×、2× 下对照 DOM 截图和导出 SVG，覆盖圆角、边框、平移、旋转装饰、文字和列表 |
@@ -36,7 +37,7 @@ npm run test:browser
 
 - [background.mjs](extension/background.mjs) 处理工具栏、快捷键和悬浮按钮的启动请求。页面常驻脚本由清单声明，按需注入的模块按 [modules.mjs](extension/modules.mjs) 中的顺序执行。演示页和浏览器测试共用该顺序。扩展脚本从运行时清单读取版本，发版时同步修改 `package.json` 和扩展清单即可，再生成根目录清单。
 - [components.js](extension/components.js) 识别组件、父子选区和选择位置。[picker.js](extension/picker.js) 管理工具条与交互。
-- [exporter.js](extension/exporter.js) 是两种格式的公共入口。[capture.js](extension/capture.js) 采集布局、资源和当前表单状态。
+- [exporter.js](extension/exporter.js) 是两种格式的公共入口。[viewport.js](extension/viewport.js) 计算卡片内的可见区域和文件名。[capture.js](extension/capture.js) 采集布局、资源和当前表单状态，内容在采集期间改变时取消本次导出。
 - [raster.js](extension/raster.js) 通过浏览器排版生成 PNG。[native-svg.js](extension/native-svg.js) 组合原生矢量元素，[vector-source.js](extension/vector-source.js) 处理已有 SVG 和图表标签，[outline.js](extension/outline.js) 处理文字转曲。
 
 开发时原地替换文件，Chrome 可能继续使用启动时缓存的常驻脚本，点击导出时才从磁盘读到新代码。这两批脚本可能报告同一个清单版本。每次注入导出模块时都要重建无状态的组件 API，悬浮按钮和工具条继续复用已有监听器。新增可选能力时，请覆盖旧接口缺少该方法的情况。

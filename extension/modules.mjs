@@ -2,7 +2,7 @@
 // Chrome resolves injected files from the loaded directory. The lazy modules
 // always sit next to the worker, including when the repository itself is loaded.
 const picker = [
-  "color.js", "capture.js", "outline.js", "vector-source.js",
+  "color.js", "viewport.js", "capture.js", "outline.js", "vector-source.js",
   "native-svg.js", "raster.js", "exporter.js", "picker.js"
 ];
 
