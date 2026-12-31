@@ -3,12 +3,13 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { testExtension } from "./test-extension.mjs";
+import { testImageAccess } from "./test-image-access.mjs";
 import { scripts } from "./root-manifest.mjs";
 
 // Requires the agent-browser CLI and its Chromium installation; no npm packages.
 const root = fileURLToPath(new URL("../", import.meta.url));
 const names = process.argv.slice(2);
-const groups = ["renderer", "images", "picker", "state", "viewport", "meaning", "compatibility", "layout", "fidelity", "extension"];
+const groups = ["renderer", "images", "picker", "state", "viewport", "meaning", "compatibility", "layout", "fidelity", "extension", "image-access"];
 const tests = names.length ? names : groups;
 if (tests.some(name => !groups.includes(name))) throw new Error("Use " + groups.join(", "));
 const session = execFileSync("agent-browser", ["session", "id", "--scope", "worktree", "--prefix", "uikit-regression"], { cwd: root, encoding: "utf8" }).trim();
@@ -21,6 +22,7 @@ function fixtures(tests) {
   call(["open"]);
   // Intercept before navigation, so fixtures never fetch a real conversation.
   call(["network", "route", "https://chatgpt.com/ui-export-test", "--body", "{}"]);
+  if (tests.includes("images")) call(["network", "route", "https://*.example.test/*", "--abort"]);
   for (const name of tests) {
     // Each suite needs a fresh document, isolated event handlers and settings.
     call(["open", "https://chatgpt.com/ui-export-test"]);
@@ -58,11 +60,12 @@ function fixtures(tests) {
   }
 }
 try {
-  const ordinary = tests.filter(name => name !== "extension");
+  const ordinary = tests.filter(name => !["extension", "image-access"].includes(name));
   if (ordinary.length) {
     try { fixtures(ordinary); } finally { call(["close"]); }
   }
   if (tests.includes("extension")) await testExtension(root, call, session);
+  if (tests.includes("image-access")) await testImageAccess(root, call, session);
 } catch (error) {
   console.error(error.stderr?.trim() || error.message);
   process.exitCode = 1;

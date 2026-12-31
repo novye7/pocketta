@@ -111,7 +111,7 @@
    * page is never mutated. Without `scene` the clone is fully styled for the PNG
    * renderer. With `scene: true` the SVG renderer reads the live scene and embedded assets.
    */
-  async function build(source, { signal, scene: wantScene = true, compactText = false } = {}) {
+  async function build(source, { signal, scene: wantScene = true, compactText = false, images } = {}) {
     assertActive(signal);
     const Color = globalThis.__chatgptUIExportColor;
     if (!Color) throw new Error("请重新加载扩展后重试。");
@@ -138,12 +138,22 @@
     const styleAt = (index, pseudo = null) => getComputedStyle(originals[index], pseudo);
     const guard = watch(source, [...view.frames, ...originals], rect);
     try {
-      const { inlineAsset, skipped } = await embedAssets({ originals, copies, signal, pace, vector: wantScene, hidden });
+      const blocked = new Set();
+      const { inlineAsset, skipped } = await embedAssets({ originals, copies, signal, pace, vector: wantScene, hidden, blocked, images });
       assertActive(signal);
       guard.check();
+      // An inaccessible photo can turn an SVG request into a PNG probe.
+      // Discover CSS images it needs now, before asking for site access.
+      const needsStyles = !wantScene || blocked.size > 0;
+      const rules = needsStyles ? await exportStyles({ originals, copies, styleAt, inlineAsset, rootChrome, width: rect.width, height: rect.height, pace, hidden }) : "";
+      // Collect every failed resource in this pass so one gesture can cover
+      // multiple hosts. A partial clone must never reach either renderer.
+      if (blocked.size) {
+        guard.check();
+        throw Object.assign(Images.failure("image-network"), { blocked: [...blocked] });
+      }
       // Only the SVG renderer reads the scene, so its limits must not stop a PNG.
       const scene = wantScene ? await buildScene({ source, clone, pace, origin: bounds, width, height, compactText, skipped, view }) : null;
-      const rules = wantScene ? "" : await exportStyles({ originals, copies, styleAt, inlineAsset, rootChrome, width: rect.width, height: rect.height, pace, hidden });
       if (!wantScene) {
         view.scroll(copies);
         if (view.frames.length) Object.assign(clone.style, {
@@ -160,7 +170,7 @@
 
   // ---- assets -------------------------------------------------------------
 
-  async function embedAssets({ originals, copies, signal, pace, vector, hidden }) {
+  async function embedAssets({ originals, copies, signal, pace, vector, hidden, blocked, images }) {
     const skipped = new Set();
     const assetCache = new Map();
     const spriteCache = new Map();
@@ -223,13 +233,15 @@
       }
     }
 
-    async function inlineAsset(url, image = null) {
+    async function inlineAsset(url, image = null, required = true) {
       if (/^data:image\//i.test(url)) return url;
       const absolute = new URL(url, document.baseURI);
       if (!allowedProtocols.has(absolute.protocol)) throw Images.failure("image-format");
       if (!assetCache.has(absolute.href)) {
-        assetCache.set(absolute.href, Images.read(absolute.href, { signal }).then(async blob => {
-          const data = await bounded(blobAsDataURL(blob), signal, 10_000, "读取图片超时。");
+        const prepared = images?.get(absolute.href);
+        const read = prepared ? Promise.resolve(prepared) : Images.read(absolute.href, { signal }).then(blob =>
+          bounded(blobAsDataURL(blob), signal, 10_000, "读取图片超时。"));
+        assetCache.set(absolute.href, read.then(async data => {
           // A web server can return an error document with an image MIME type.
           // A failed subimage otherwise renders as an empty region in the PNG.
           const probe = new Image();
@@ -241,13 +253,17 @@
       try {
         return await assetCache.get(absolute.href);
       } catch (error) {
-        if (!image || error.name === "AbortError" || error.code === "image-size") throw error;
-        const snapshot = await Images.pixels(image);
+        if (!required || error.name === "AbortError" || error.code === "image-size") throw error;
+        const snapshot = image && await Images.pixels(image);
         assertActive(signal);
-        if (!snapshot) throw error;
-        const data = blobAsDataURL(snapshot);
-        assetCache.set(absolute.href, data);
-        return data;
+        if (snapshot) {
+          const data = blobAsDataURL(snapshot);
+          assetCache.set(absolute.href, data);
+          return data;
+        }
+        if (error.code !== "image-network" || !Images.site(absolute.href)) throw error;
+        blocked.add(absolute.href);
+        return "data:,";
       }
     }
 
@@ -271,7 +287,7 @@
         try {
           if (optional && !original.complete) throw Images.failure("image-loading");
           await Images.ready(original, signal);
-          data = await inlineAsset(original.currentSrc || original.src, optional ? null : original);
+          data = await inlineAsset(original.currentSrc || original.src, original, !optional);
         } catch (error) {
           if (!optional || error.name === "AbortError") throw error;
         }
@@ -607,10 +623,11 @@
   async function exportStyles({ originals, copies, styleAt, inlineAsset, rootChrome, width, height, pace, hidden }) {
     const names = properties();
     // Local SVG fragment references are preserved; other assets are embedded.
-    const embed = async value => {
+    const embed = async (value, property) => {
       for (const match of [...value.matchAll(URLS)]) {
         const url = (match[1] ?? match[2] ?? match[3]).trim();
-        if (!url.startsWith("#")) value = value.replace(match[0], `url("${await inlineAsset(url)}")`);
+        const paint = ["background-image", "border-image-source", "list-style-image", "mask-image", "content"].includes(property);
+        if (!url.startsWith("#")) value = value.replace(match[0], `url("${await inlineAsset(url, null, paint)}")`);
       }
       return value;
     };
@@ -621,7 +638,7 @@
         let value = style.getPropertyValue(property);
         if (value.includes("url(")) {
           if (invisible) continue;
-          value = await embed(value);
+          value = await embed(value, property);
         }
         if (OWN.has(property)) own += `${property}:${value};`;
         else shared += `${property}:${value};`;
@@ -669,5 +686,9 @@
     return [...sheet].map(([text, id]) => `[data-ui-export-style="${id}"]{${text}${FROZEN}caret-color:transparent!important;}`).concat(pseudoRules).join("\n");
   }
 
-  globalThis.__chatgptUIExportCapture = Object.freeze({ version: VERSION, build, STYLE_PROPERTIES });
+  function watchSelection(source) {
+    const frames = globalThis.__chatgptUIExportComponents?.tableFrames?.(source) || [];
+    return watch(source, [...frames, source, ...source.querySelectorAll("*")], source.getBoundingClientRect());
+  }
+  globalThis.__chatgptUIExportCapture = Object.freeze({ version: VERSION, build, watchSelection, STYLE_PROPERTIES });
 })();

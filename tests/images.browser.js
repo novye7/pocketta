@@ -86,6 +86,47 @@
     duplicate.hidden = true;
     await render(card);
     check(reads === 1, "Hidden images and pointer cursors never cause an export request");
+
+    // Model the browser's two independent decisions for a displayed photo.
+    // The actual pixels stay local. Only the exporter's currentSrc is remote.
+    const remote = "https://images.example.test/a.jpg";
+    const other = "https://other.example.test/b.jpg";
+    duplicate.hidden = false;
+    Object.defineProperty(duplicate, "currentSrc", { value: remote });
+    globalThis.fetch = async () => { throw new TypeError("blocked"); };
+    const capture = globalThis.__chatgptUIExportCapture;
+    const recovered = await capture.build(card, { scene: false });
+    check(recovered.clone.querySelector("img").src.startsWith("data:image/png;"),
+      "Already readable pixels need no site grant even after fetch fails");
+    for (const address of [remote, other]) {
+      const next = duplicate.cloneNode();
+      Object.defineProperty(next, "currentSrc", { value: address });
+      card.append(next);
+      await next.decode();
+    }
+    const toBlob = HTMLCanvasElement.prototype.toBlob;
+    try {
+      HTMLCanvasElement.prototype.toBlob = () => { throw new DOMException("unreadable", "SecurityError"); };
+      const failure = await render(card).then(() => null, error => error);
+      check(failure?.code === "image-network" && JSON.stringify(failure.blocked) === JSON.stringify([remote, other]),
+        "Only inaccessible, distinct photo addresses are collected and no partial PNG escapes");
+      const backdrop = "https://background.example.test/c.png";
+      card.style.backgroundImage = "url(" + backdrop + ")";
+      const mixed = await render(card, { format: "svg" }).then(() => null, error => error);
+      check(JSON.stringify(mixed?.blocked) === JSON.stringify([remote, other, backdrop]),
+        "An SVG retry includes the background needed by the PNG probe in the same request");
+      card.style.backgroundImage = "none";
+      const prepared = new Map([[remote, imageURL("green")], [other, imageURL("blue")]]);
+      const restored = await capture.build(card, { scene: false, images: prepared });
+      const sources = [...restored.clone.querySelectorAll("img")].map(image => image.src);
+      check(sources.join() === [imageURL("green"), imageURL("green"), imageURL("blue")].join(),
+        "Recovered bytes are matched to the exact image URL, including repeated references");
+      globalThis.fetch = async () => response("denied", {}, 403);
+      const denied = await render(card).then(() => null, error => error);
+      check(denied?.code === "image-denied" && !denied.blocked, "A known site refusal does not request extra access");
+    } finally {
+      HTMLCanvasElement.prototype.toBlob = toBlob;
+    }
     return checks;
   } finally {
     globalThis.fetch = originalFetch;

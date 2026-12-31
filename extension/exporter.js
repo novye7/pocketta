@@ -17,7 +17,7 @@
    * An error carries `fallback: "png"` when the component is beyond the SVG
    * renderer but a PNG would still work, or `fallback: "live"` for outline-only limits.
    */
-  async function render(source, { format = "png", scale = 2, surface = "page", text = "live", signal } = {}) {
+  async function render(source, { format = "png", scale = 2, surface = "page", text = "live", signal, images } = {}) {
     if (signal?.aborted) throw new DOMException("导出已取消", "AbortError");
     if (!(source instanceof HTMLElement || source instanceof SVGSVGElement) || !source.isConnected) throw new Error("选中的组件已不存在，请重新选择。");
     if (!["png", "svg"].includes(format)) throw new Error("不支持的导出格式。");
@@ -27,7 +27,7 @@
     try {
       // Only the SVG renderer needs the measured scene.
       const capture = await globalThis.__chatgptUIExportCapture.build(source, {
-        signal, scene: format === "svg", compactText: text === "live"
+        signal, scene: format === "svg", compactText: text === "live", images
       });
       if (format === "svg") {
         const result = globalThis.__chatgptUIExportSVG.render({
@@ -48,7 +48,7 @@
         // An SVG limitation does not establish PNG support. Exercise the
         // browser path at the requested scale before offering a retry.
         // Never return a different format or write this probe to the clipboard.
-        await render(source, { format: "png", scale, surface, signal });
+        await render(source, { format: "png", scale, surface, signal, images });
       }
       throw error;
     }

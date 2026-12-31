@@ -297,6 +297,7 @@
     let seeking = null;       // { scroller, origin } while searching through turns that are not loaded
     let seekRun = 0;
     let noticeRun = null;
+    let retry = null;
     let noticeTimer = 0;
     let raf = 0;
     const stateTimers = new Map();
@@ -506,15 +507,17 @@
       if (tipTarget) showTip(tipTarget);
     }
 
-    function setFormat(value) {
+    function setFormat(value, keep = null) {
       if (busy || settings.format === value) return;
       settings.format = value;
-      clearNotice();
+      clearNotice(keep);
       sync();
       save();
     }
 
-    function notice(text, { kind = "info", action = "", run = null, timeout = 0 } = {}) {
+    function notice(text, { kind = "info", action = "", run = null, timeout = 0, resource = null } = {}) {
+      retry?.dispose?.();
+      retry = resource;
       clearTimeout(noticeTimer);
       $("notice-text").textContent = text;
       $("notice-action").textContent = action;
@@ -524,10 +527,12 @@
       $("notice").setAttribute("data-open", "");
       applyHints();
       announce(text);
-      if (timeout) noticeTimer = setTimeout(clearNotice, timeout);
+      if (timeout || resource) noticeTimer = setTimeout(clearNotice, timeout || 60_000);
     }
 
-    function clearNotice() {
+    function clearNotice(keep = null) {
+      if (retry !== keep) retry?.dispose?.();
+      retry = null;
       clearTimeout(noticeTimer);
       noticeRun = null;
       $("notice").removeAttribute("data-open");
@@ -924,7 +929,7 @@
       }
     }
 
-    async function run(kind) {
+    async function run(kind, event, resource = null) {
       const node = current();
       if (!node || busy || closed || seeking) return;
       if (!Components.isVisible(node) || (!manual && !Components.stillSelected(node, selectedKey))) return loseSelection();
@@ -933,12 +938,12 @@
       const { format, scale, transparent, outlined } = settings;
       setBusy(true);
       setState(kind, "busy");
-      clearNotice();
+      clearNotice(resource);
       try {
-        const rendering = globalThis.__chatgptUIExportRenderer.render(node, {
+        const rendering = globalThis.__pockettaImageAccess.render(node, {
           format, scale, surface: transparent ? "transparent" : "page",
           text: outlined ? "outline" : "live", signal
-        }).then(result => {
+        }, event?.isTrusted, resource).then(result => {
           // Check before resolving ClipboardItem as well as before downloading.
           signal.throwIfAborted();
           if (!node.isConnected || selected !== node) throw Object.assign(new Error(), { code: "changed" });
@@ -961,15 +966,21 @@
         setState(kind, "idle");
         replay(bar, "data-shake");
         const message = exportHint(error);
-        if (error?.fallback === "live") {
+        if (error?.sites?.length) {
+          const sites = error.sites.join("、");
+          notice(`要保存图片，需要临时访问 ${sites}。`, {
+            kind: "error", action: "允许并重试", resource: error.retry,
+            run: click => run(kind, click, error.retry)
+          });
+        } else if (error?.fallback === "live") {
           notice(message, {
-            kind: "error", action: "改用可编辑文字",
-            run: () => { settings.outlined = false; sync(); save(); run(kind); }
+            kind: "error", action: "改用可编辑文字", resource: error.retry,
+            run: click => { settings.outlined = false; sync(); save(); run(kind, click, error.retry); }
           });
         } else if (error?.fallback === "png") {
           notice(message, {
-            kind: "error", action: "改用 PNG",
-            run: () => { setFormat("png"); run(kind); }
+            kind: "error", action: "改用 PNG", resource: error.retry,
+            run: click => { setFormat("png", error.retry); run(kind, click, error.retry); }
           });
         } else {
           notice(message, { kind: "error" });
@@ -1181,7 +1192,7 @@
       if (key === "Escape") { take(); return close(); }
       if (event.altKey) return;
       if (event.metaKey || event.ctrlKey) {
-        if (key.toLowerCase() === "c" && !event.shiftKey) { take(); run("copy"); }
+        if (key.toLowerCase() === "c" && !event.shiftKey) { take(); run("copy", event); }
         return;
       }
       const group = focused?.closest('[role="radiogroup"]');
@@ -1201,13 +1212,13 @@
           // A focused button keeps its own action.
           if (focused?.localName === "button") return;
           take();
-          return run("download");
+          return run("download", event);
         default:
       }
       switch (key.length === 1 ? key.toLowerCase() : "") {
         case "j": take(); return step(1);
         case "k": take(); return step(-1);
-        case "c": take(); return run("copy");
+        case "c": take(); return run("copy", event);
         case "m": take(); return toggleManual();
         case "p": take(); return setFormat("png");
         case "s": take(); return setFormat("svg");
@@ -1259,10 +1270,12 @@
         case "return-selection": return returnToSelection();
         case "prev": return manual ? zoom(1) : step(-1);
         case "next": return manual ? zoom(-1) : step(1);
-        case "copy": return run("copy");
-        case "download": return run("download");
+        case "copy": return run("copy", event);
+        case "download": return run("download", event);
         case "close": return close();
-        case "notice-action": return noticeRun?.();
+        case "notice-action":
+          if (retry && !event.isTrusted) return;
+          return noticeRun?.(event);
         case "more": return fold();
         case "manual":
         case "idle-manual": return toggleManual();
@@ -1285,6 +1298,7 @@
       if (landed) landed.scroller.scrollTop = landed.origin;
       lifetime.abort();
       work?.abort();
+      retry?.dispose?.();
       cancelAnimationFrame(raf);
       clearTimeout(noticeTimer);
       clearTimeout(hintsTimer);
@@ -1309,6 +1323,7 @@
       else announce("这附近没有可导出的组件");
     }
 
+    window.addEventListener("pagehide", close, { signal: lifetime.signal });
     sync();
     restored.then(() => { if (!closed) { sync(); showCoach(); } });
     bar.focus({ preventScroll: true });

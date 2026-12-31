@@ -12,6 +12,7 @@ assert.equal(manifest.version, pkg.version);
 assert.equal(manifest.manifest_version, 3);
 assert.deepEqual(manifest.permissions, ["scripting", "storage"]);
 assert.deepEqual(manifest.host_permissions, ["https://chatgpt.com/*"]);
+assert.deepEqual(manifest.optional_host_permissions, ["https://*/*"]);
 assert.equal(manifest.action.default_popup, undefined);
 assert.equal(manifest.background.type, "module");
 assert.deepEqual(manifest.content_scripts, [{

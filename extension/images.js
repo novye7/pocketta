@@ -9,12 +9,32 @@
     "image-broken": "图片没有加载成功，请刷新页面后重试。",
     "image-timeout": "读取图片用时过长，请稍后重试。",
     "image-size": "原图片超过 10 MB，无法直接保存。",
+    "image-batch": "选区里的图片太多或太大，请分开保存。",
     "image-format": "无法识别这张图片。",
     "image-missing": "图片链接已失效，请刷新页面后重试。",
     "image-denied": "图片网站拒绝了这次读取。",
-    "image-network": "图片无法直接导出。"
+    "image-network": "图片无法直接导出。",
+    "image-refused": "未获准读取图片，已停止导出。",
+    "image-expired": "选区或网站访问状态已变化，请重新导出。",
+    "image-busy": "正在读取另一份选区的图片，请稍后重试。",
+    "image-cleanup": "未能撤回本次访问，请在浏览器的扩展设置中检查网站权限。"
   };
   const failure = code => Object.assign(new Error(messages[code]), { code });
+
+  // Only public HTTPS hostnames, never a supplied permission pattern. A host
+  // permission cannot be limited to a path or a port. Reject literal IPs,
+  // local names, credentials, nonstandard ports and the page's own origin.
+  function site(address) {
+    if (typeof address !== "string" || address.length > 8192) return null;
+    let url;
+    try { url = new URL(address); } catch { return null; }
+    const host = url.hostname;
+    if (url.protocol !== "https:" || url.port || url.username || url.password ||
+        host === "chatgpt.com" || host.length > 253 || !host.includes(".") ||
+        !host.split(".").every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) ||
+        /\.(?:\d+|localhost|local|internal|lan|home|arpa|onion)$/.test(host)) return null;
+    return url.origin + "/*";
+  }
 
   async function read(url, { signal, external = false } = {}) {
     const controller = new AbortController();
@@ -102,5 +122,5 @@
     }
   }
 
-  globalThis.__pockettaImages = Object.freeze({ messages: Object.freeze(messages), failure, read, ready, pixels });
+  globalThis.__pockettaImages = Object.freeze({ messages: Object.freeze(messages), failure, read, ready, pixels, site });
 })();

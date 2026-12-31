@@ -1,4 +1,5 @@
 import { scriptsFor } from "./modules.mjs";
+import { imageWorker } from "./image-worker.mjs";
 
 const manifest = chrome.runtime.getManifest();
 const HOVER = manifest.content_scripts[0].js;
@@ -29,6 +30,7 @@ async function showError(tabId, title) {
 
 // The toolbar icon and the shortcut open the picker in the current tab, or close it again.
 chrome.action.onClicked.addListener(start);
+chrome.runtime.onMessage.addListener(imageWorker(chrome));
 
 // The hover button (hover.js) opens it with a component already chosen.
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
