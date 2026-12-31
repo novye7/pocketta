@@ -80,6 +80,35 @@ export async function probe(extension, samples = pages) {
     return ok;
   }
 
+  async function hover(name) {
+    let stableMisses = 0;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      // Leaving the initially pinned end via keyboard prevents the site
+      // returning to it immediately after scrollIntoView.
+      move(5, 5);
+      run(["press", "Home"]);
+      await wait(600);
+      invoke(locate, name, true);
+      await wait(650);
+      const point = invoke(locate, name);
+      if (!point || point.blocked) continue;
+      move(point.x, point.y);
+      await wait(350);
+      move(point.x + 2, point.y);
+      await until(() => evaluate("!!" + chip), 1400);
+      // Only count a miss if the pointer actually stayed over the landmark.
+      // A late layout shift, overlay or redirected scroll is inconclusive.
+      const after = invoke(locate, name);
+      if (!after?.hovered || after.blocked || ["x", "y", "width", "height"].some(key =>
+        Math.abs(after[key] - point[key]) > 2)) continue;
+      if (evaluate(`(() => {const button = ${chip}; if (!button) return false; button.click(); return true;})()`)) {
+        return { state: "selection", point };
+      }
+      if (++stableMisses >= 2) return { state: "recognition" };
+    }
+    return { state: "obscured" };
+  }
+
   async function check(page) {
     const result = { name: page.name, state: "unavailable", status: 0 };
     try {
@@ -97,25 +126,9 @@ export async function probe(extension, samples = pages) {
         }
       }, 75000, 1800);
       if (ready?.state !== "ready") return result;
-      // A shared page can pin itself to the end on the next animation frame.
-      // Leave that position by keyboard before centering the target. Check
-      // actual hit testing again after hydration and scrolling have settled.
-      let point;
-      for (let attempt = 0; attempt < 3; attempt++) {
-        run(["press", "Home"]);
-        await wait(600);
-        invoke(locate, page.name, true);
-        await wait(650);
-        point = invoke(locate, page.name);
-        if (point && !point.blocked) break;
-      }
-      if (!point || point.blocked) { result.state = "obscured"; return result; }
-      result.state = "recognition";
-      move(5, 5);
-      move(point.x, point.y);
-      if (!await until(() => evaluate("!!" + chip), 3500)) return result;
-      result.state = "selection";
-      evaluate(chip + ".click();true");
+      const { point, state } = await hover(page.name);
+      result.state = state;
+      if (!point) return result;
       if (!await until(() => invoke(selected, point), 6000)) return result;
       await wait(450);
       const size = invoke(selected, point);

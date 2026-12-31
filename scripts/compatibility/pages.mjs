@@ -28,6 +28,7 @@ export function locate(name, scroll = false) {
     const tree = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let text = tree.nextNode(); text; text = tree.nextNode()) {
       if (!text.data.includes(labels[0]) || !text.parentElement.getClientRects().length) continue;
+      if (name === "locks" && text.data.trim() !== labels[0]) continue;
       for (let el = text.parentElement; el && el !== document.body; el = el.parentElement) {
         const rect = el.getBoundingClientRect();
         if (rect.height >= 90 && rect.height < 1100 && rect.width > 240 &&
@@ -50,5 +51,6 @@ export function locate(name, scroll = false) {
   const { left, top, width, height } = node.getBoundingClientRect();
   const x = Math.round(left + Math.min(width / 2, 80));
   const y = Math.round(Math.max(100, top + 28));
-  return { x, y, width, height, blocked: y > innerHeight || !node.contains(document.elementFromPoint(x, y)) };
+  return { x, y, width, height, hovered: node.matches(":hover"),
+    blocked: y > innerHeight || !node.contains(document.elementFromPoint(x, y)) };
 }
