@@ -10,11 +10,12 @@
   const attributes = new Set((geometry + " " + paint).split(" "));
   const reject = reason => { throw new Error(reason + "，请使用 PNG。"); };
   const make = name => document.createElementNS(NS, name);
+  const isSVGImage = data => /^data:image\/svg\+xml[;,]/i.test(data);
 
   // This renderer accepts only static SVG primitives. Build a new tree before
   // measuring it in the document, including for SVGs supplied as image data.
   function fromImage(data) {
-    if (!/^data:image\/svg\+xml[;,]/i.test(data)) reject("选区包含位图，无法导出纯矢量 SVG");
+    if (!isSVGImage(data)) reject("选区包含位图，无法导出纯矢量 SVG");
     const start = data.indexOf(",");
     const payload = data.slice(start + 1);
     let xml;
@@ -119,6 +120,7 @@
   // browser shaping. Trace glyphs where the layout engine placed them.
   function outline(svg) {
     if (!svg.querySelector("text")) return;
+    const Outline = globalThis.__chatgptUIExportOutline;
     const segments = new Intl.Segmenter(undefined, { granularity: "grapheme" });
     const host = document.createElement("div");
     host.style.cssText = "all:initial;position:fixed;left:-100000px;top:0;pointer-events:none;opacity:0";
@@ -135,13 +137,13 @@
           const css = getComputedStyle(run.parentElement);
           const style = Object.fromEntries(presentation.map(key=>[key,css.getPropertyValue(key)]));
           for (const { segment } of segments.segment(run.data)) {
-            if (index >= total) reject("部分 SVG 文字无法可靠转曲，可选择可编辑文字");
+            if (index >= total) Outline.unavailable("部分 SVG 文字无法可靠转曲");
             const p = text.getStartPositionOfChar(index);
             const rotation = text.getRotationOfChar(index);
             index += segment.length;
             if (!segment.trim()) continue;
-            const glyph = globalThis.__chatgptUIExportOutline.glyph(style,segment);
-            if (glyph.empty) reject("字形无法可靠转曲，可选择可编辑文字");
+            const glyph = Outline.glyph(style,segment);
+            if (glyph.empty) Outline.unavailable("字形无法可靠转曲");
             const path = make("path");
             path.setAttribute("d",glyph.d);
             path.setAttribute("transform","translate("+p.x+" "+p.y+") rotate("+rotation+")");
@@ -149,7 +151,7 @@
             group.append(path);
           }
         }
-        if (index !== total) reject("SVG 文字排版无法可靠转曲，可选择可编辑文字");
+        if (index !== total) Outline.unavailable("SVG 文字排版无法可靠转曲");
         text.replaceWith(group);
       }
     } finally {
@@ -157,5 +159,5 @@
       host.remove();
     }
   }
-  globalThis.__pockettaVectorSource = Object.freeze({version:VERSION,fromImage,read,outline});
+  globalThis.__pockettaVectorSource = Object.freeze({version:VERSION,isSVGImage,fromImage,read,outline});
 })();

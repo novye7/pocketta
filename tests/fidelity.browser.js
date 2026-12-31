@@ -19,7 +19,14 @@
     ["elliptical-lengths", 240, 100, "border-radius:90px / 25px;"],
     ["small-corners", 240, 80, "border-radius:12px;"],
     ["square-corners", 240, 80, "border-radius:0;"],
-    ["inset-ring", 240, 80, "border-radius:9999px;box-shadow:inset 0 0 0 5px #cc4422;"]
+    ["inset-ring", 240, 80, "border-radius:9999px;box-shadow:inset 0 0 0 5px #cc4422;"],
+    ["translated-indicator", 240, 64, "display:flex;align-items:center;",
+      '<div style="width:83.5px;height:32px;border-radius:16px;background:#aaa;transform:translateX(74px)"></div>'],
+    ["rotated-mark", 140, 60, "display:grid;place-items:center;",
+      '<div id="test-mark" style="position:relative;width:34px;height:18px;transform-origin:10% 20%;transform:translate(-6px,4px) rotate(-45deg)"></div>'],
+    ["label-and-marker", 300, 90, "background:#fff;font:16px/26px sans-serif;-webkit-font-smoothing:antialiased;",
+      '<ul style="padding-left:30px;margin:0"><li><span style="text-decoration:underline;text-underline-offset:2px">Web UI</span></li></ul>' +
+      '<div style="display:flex;width:221px;height:24px"><i style="width:37%;background:#357"></i><i style="flex:1;background:#abc"></i></div>']
   ];
   const image = async url => {
     const node = new Image();
@@ -52,7 +59,11 @@
     cleanup();
     globalThis.__chatgptUIExportPicker?.close();
     host = document.createElement("div");
-    host.style.cssText = "position:absolute;inset:0 auto auto 0;width:1280px;height:1000px;background:#fff;color:#111;z-index:2147483647;font:14px sans-serif;";
+    host.style.cssText = "position:absolute;inset:0 auto auto 0;width:1280px;height:100vh;background:#fff;color:#111;z-index:2147483647;font:14px sans-serif;";
+    const mark = document.createElement("style");
+    mark.textContent = '#test-mark::before,#test-mark::after{content:"";position:absolute;left:0;bottom:0;background:white}' +
+      '#test-mark::before{width:5px;height:100%}#test-mark::after{width:100%;height:5px}';
+    host.append(mark);
     document.body.append(host);
     for (const [index, [name, width, height, style, html = ""]] of cases.entries()) {
       const x = index === 0 ? 16 : 16 + ((index - 1) % 3) * 400;
@@ -123,5 +134,5 @@
     }
     return { report, proof: proof.toDataURL("image/png").split(",")[1] };
   }
-  globalThis.__uiExportFidelity = { setup, compare, cleanup };
+  globalThis.__uiExportFidelity = { setup, compare, cleanup, height: 150 + Math.ceil((cases.length - 1) / 3) * 170 };
 })();

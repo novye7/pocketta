@@ -331,7 +331,29 @@
       });
     }
 
-    function textNode(record, parent) {
+    // Decoration propagates through inline descendants, even when their own
+    // computed text-decoration-line is "none". Keep it when outlining too.
+    function decorate(line, baseline, style, parent) {
+      const kind = style["text-decoration-line"];
+      const size = px(style["font-size"]);
+      const length = (value, fallback) => value.endsWith("px") ? px(value) : value.endsWith("%") ? px(value) * size / 100 : fallback;
+      const thickness = length(style["text-decoration-thickness"], Math.max(1, Math.round(size / 16)));
+      const pattern = style["text-decoration-style"];
+      let left = Infinity, right = -Infinity;
+      for (const run of line.runs) {
+        left = Math.min(left, run.x);
+        right = Math.max(right, run.x + run.width);
+      }
+      const rule = offset => create("path", {
+        d: `M${number(left)} ${number(Math.round(baseline + offset) + thickness / 2)}H${number(right)}`,
+        ...paint(style["text-decoration-color"], "stroke"), "stroke-width": number(thickness),
+        "stroke-dasharray": pattern === "dotted" ? thickness : pattern === "dashed" ? thickness * 3 : undefined
+      }, parent);
+      if (kind.includes("underline")) rule(length(style["text-underline-offset"], thickness));
+      if (kind.includes("line-through")) rule(-size * 0.32);
+    }
+
+    function textNode(record, parent, decoration) {
       const style = record.style;
       if (!record.runs.length) return;
       const lineHeight = style["line-height"] === "normal" ? null : px(style["line-height"]);
@@ -347,6 +369,7 @@
         // text content box, depending on the engine, so the baseline is derived
         // from whichever one it is.
         const baseline = line.runs[0].baseline - metrics.descent - (isLineBox ? halfLeading : 0);
+        if (decoration) decorate(line, baseline, decoration, parent);
         let text = line.runs.map(run => run.text).join("");
         if (transform === "uppercase") text = text.toUpperCase();
         else if (transform === "lowercase") text = text.toLowerCase();
@@ -357,12 +380,13 @@
           outlinedLine(line, characters.length === line.runs.length ? characters : line.runs.map(run => run.text), baseline, style, parent);
           continue;
         }
-        const positions = line.runs.map(run => number(run.x)).join(" ");
+        const positioned = line.runs.length > 1 && Array.from(text).length === line.runs.length;
         const node = create("text", {
           ...paint(style.color), "xml:space": "preserve",
           ...attribute(fontStack(style["font-family"])),
-          x: Array.from(text).length === line.runs.length ? positions : number(line.runs[0].x),
-          y: number(baseline),
+          x: positioned ? line.runs.map(run => number(run.x)).join(" ") : number(line.runs[0].x),
+          y: Math.round(baseline),
+          style: style["-webkit-font-smoothing"] === "antialiased" ? "-webkit-font-smoothing:antialiased" : undefined,
           "letter-spacing": style["letter-spacing"] !== "normal" ? style["letter-spacing"] : undefined,
           "font-feature-settings": style["font-feature-settings"] !== "normal" ? style["font-feature-settings"] : undefined,
           direction: style.direction === "rtl" ? "rtl" : undefined
@@ -402,30 +426,49 @@
     }
 
     // ---- walk ----
-    function draw(record, parent) {
+    function draw(record, parent, decoration) {
       switch (record.kind) {
-        case "text": return textNode(record, parent);
+        case "text": return textNode(record, parent, decoration);
         case "pseudo": return boxPaint(record.rect, record.style, parent);
         case "icon": return parent.append(vector(record));
         default: break;
       }
       const style = record.style;
-      if (style.transform !== "none") throw new Error("SVG 暂不支持 CSS 变换，请使用 PNG。");
       if (style.filter !== "none" || style["backdrop-filter"] !== "none" || style["mix-blend-mode"] !== "normal") throw new Error("SVG 暂不支持滤镜或混合效果，请使用 PNG。");
-      const group = create("g", { opacity: Number(style.opacity) !== 1 ? style.opacity : undefined }, parent);
+      const group = create("g", {
+        opacity: Number(style.opacity) !== 1 ? style.opacity : undefined,
+        transform: record.matrix ? `matrix(${record.matrix.join(" ")})` : undefined
+      }, parent);
       if (record.media === "image") {
         group.append(vector(record));
       } else if (record.media === "control") {
         control(record, group);
       } else {
         boxPaint(record.rect, style, group);
+        if (record.marker) {
+          // Native outside markers have no DOM rect. Approximate their
+          // placement from the marker font and the first line's height.
+          const { size, color } = record.marker;
+          const { x, y, width } = record.rect;
+          const side = Math.max(1, Math.floor(size / 3));
+          const cx = style.direction === "rtl" ? x + width + size * 0.9 : x - size * 0.9;
+          const cy = y + (px(style["line-height"]) || size * 1.2) / 2;
+          const type = style["list-style-type"];
+          if (type === "square") {
+            create("rect", { x: cx - side / 2, y: cy - side / 2, width: side, height: side, ...paint(color) }, group);
+          } else {
+            const fill = type === "circle" ? { fill: "none", ...paint(color, "stroke") } : paint(color);
+            create("circle", { cx, cy, r: side / 2, ...fill }, group);
+          }
+        }
         let target = group;
         if (record.clip) {
           const clip = create("clipPath", { id: nextId("ui-clip"), clipPathUnits: "userSpaceOnUse" }, defs);
           create("path", { d: rounded(record.rect, style) }, clip);
           target = create("g", { "clip-path": `url(#${clip.id})` }, group);
         }
-        for (const child of record.children) draw(child, target);
+        const inherited = style["text-decoration-line"] !== "none" ? style : decoration;
+        for (const child of record.children) draw(child, target, inherited);
       }
     }
 
@@ -435,9 +478,7 @@
     const content = create("g", { transform: "translate(0 0)" }, root);
     const { root: sceneRoot } = scene;
     const outer = create("g", {}, content);
-    // The root paints its own box (border, radius, background) too. Its rects
-    // are already measured in the transformed frame, so its transform is dropped.
-    draw({ ...sceneRoot, style: { ...sceneRoot.style, transform: "none" } }, outer);
+    draw(sceneRoot, outer);
     check();
     const output = sceneRoot.media === "image" ? outer.querySelector("svg") : root;
     const xml = new XMLSerializer().serializeToString(output).replace(/[^\x00-\x7f]/gu, character => `&#x${character.codePointAt(0).toString(16)};`);

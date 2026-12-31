@@ -62,7 +62,7 @@
       `<blockquote data-d-component="blockquote" style="margin:0 0 12px;">${prose("引用")}</blockquote><div data-d-component="divider" style="height:17px;"></div>`,
     prose("只有正文的一轮回复。", 100),
     // A wrapper that covers exactly the same box as the card inside it, and a part SVG cannot draw.
-    prose("另一轮回复。") + `<div id="fx-c" data-d-component="box" data-d-direction="col" style="margin:0 0 16px;">${card("fx-c-inner", "卡片 C", ["甲", "乙"], '<div id="fx-rotated" style="width:40px;height:12px;margin-top:8px;background:rgb(0,0,200);transform:rotate(3deg);"></div>').replace("margin:0 0 16px;", "margin:0;")}</div>` +
+    prose("另一轮回复。") + `<div id="fx-c" data-d-component="box" data-d-direction="col" style="margin:0 0 16px;">${card("fx-c-inner", "卡片 C", ["甲", "乙"], '<div id="fx-rotated" style="width:40px;height:12px;margin-top:8px;background:rgb(0,0,200);transform:rotate(3deg);">A</div>').replace("margin:0 0 16px;", "margin:0;")}</div>` +
       `<div id="fx-d" data-d-component="grid" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 16px;">${["左", "右"].map((item, index) => `<div id="fx-d-${index}" data-d-component="grid-item" style="padding:12px;border:1px solid rgba(0,0,0,.15);border-radius:8px;">${label(item)}</div>`).join("")}</div>`,
     prose("最后一轮，也只有正文。", 100)
   ];
@@ -388,6 +388,34 @@
     await exported("download", 8);
     assert(downloads.at(-1).name === "A".repeat(39) + "📊.png", "Truncating a filename preserves supplementary characters");
     title.textContent = "卡片 A";
+    const citation = document.createElement("span");
+    citation.dataset.dComponent = "favicon";
+    citation.append(new Image(12, 12));
+    $("fx-a").append(citation);
+    key("Enter");
+    await exported("download", 9);
+    assert(notice().includes("已开始下载") && notice().includes("1 个来源图标"), "An omitted favicon is disclosed after download");
+    key("s");
+    key("c");
+    await exported("copy", 10);
+    assert(notice().includes("已复制") && notice().includes("1 个来源图标"), "Copy also discloses an omitted favicon");
+    citation.remove();
+    ui("text").querySelector('[data-value="outline"]').click();
+    // Exercise the same failure independently of installed colour emoji fonts.
+    const outline = globalThis.__chatgptUIExportOutline;
+    try {
+      globalThis.__chatgptUIExportOutline = { ...outline, glyph: () => outline.unavailable("彩色字形无法转曲") };
+      ui("copy").click();
+      await until(() => notice().includes("彩色字形"), "outline limit is reported");
+      assert(ui("notice-action").textContent === "改用可编辑文字" && clipboard.length === 3, "An outline limit offers editable SVG before copying");
+    } finally {
+      globalThis.__chatgptUIExportOutline = outline;
+    }
+    ui("notice-action").click();
+    await exported("copy", 11);
+    assert(format() === "svg" && (await clipboard.at(-1).blob.text()).includes("<text") && !notice(),
+      "The retry keeps SVG and completes the original clipboard action");
+    key("p");
     picker.close();
     await wait(250);
     picker.toggle();

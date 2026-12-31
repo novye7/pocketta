@@ -18,6 +18,10 @@
   const context = canvas.getContext("2d", { willReadFrequently: true });
   const round = value => Math.round(value * 100) / 100;
 
+  function unavailable(reason) {
+    throw Object.assign(new Error(reason + "。"), { fallback: "live" });
+  }
+
   // Follows the half-coverage contour of an alpha field (marching squares with
   // interpolated crossings) and returns closed loops in sample coordinates.
   function contours(alpha, width, height) {
@@ -128,7 +132,7 @@
     const width = left + Math.ceil(Math.max(0, measured.actualBoundingBoxRight) * scale) + PAD;
     const height = top + Math.ceil(Math.max(0, measured.actualBoundingBoxDescent) * scale) + PAD;
     let result = { empty: true };
-    if (width * height > 16_000_000) throw new Error("字形过大，请选择可编辑文字或 PNG。");
+    if (width * height > 16_000_000) unavailable("字形过大，无法转为轮廓");
     if (width > PAD * 2 && height > PAD * 2) {
       canvas.width = width;
       canvas.height = height;
@@ -148,7 +152,7 @@
         if (data[index] + data[index + 1] + data[index + 2] > 60) { coloured = true; break; }
       }
       if (coloured) {
-        throw new Error("彩色字形无法转为纯矢量轮廓，请选择可编辑文字或 PNG。");
+        unavailable("彩色字形无法转为纯矢量轮廓");
       } else if (ink) {
         // Samples sit at pixel centres, hence the half-pixel shift.
         const d = contours(data, width, height).map(loop => `M${simplify(loop)
@@ -160,5 +164,5 @@
     return result;
   }
 
-  globalThis.__chatgptUIExportOutline = Object.freeze({ version: VERSION, glyph, contours, simplify });
+  globalThis.__chatgptUIExportOutline = Object.freeze({ version: VERSION, glyph, contours, simplify, unavailable });
 })();

@@ -30,6 +30,15 @@
 
   const typeOf = node => node.localName === "table" ? "table" : node.getAttribute("data-d-component");
 
+  // A citation's decorative site icon is optional. Never infer this from the
+  // image URL, size alone, or the language of the surrounding content.
+  function isSourceIcon(image) {
+    if (image.parentElement?.dataset.dComponent !== "favicon" ||
+        image.alt.trim() || image.matches("[aria-label],[aria-labelledby],[title]")) return false;
+    const { width, height } = image.getBoundingClientRect();
+    return width > 0 && height > 0 && width <= 16 && height <= 16;
+  }
+
   function isComponent(node) {
     if (!(node instanceof HTMLElement)) return false;
     const type = node.getAttribute("data-d-component");
@@ -162,6 +171,6 @@
   }
 
   globalThis.__chatgptUIExportComponents = Object.freeze({
-    version: VERSION, ROOT, isComponent, isVisible, ladder, top, outer, inner, all, keyOf, resolve, label, title
+    version: VERSION, ROOT, isComponent, isSourceIcon, isVisible, ladder, top, outer, inner, all, keyOf, resolve, label, title
   });
 })();

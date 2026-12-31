@@ -775,20 +775,28 @@
           text: settings.outlined ? "outline" : "live", signal: controller.signal
         });
         if (kind === "copy") await copy(rendering, settings.format);
-        else {
-          const result = await rendering;
-          if (!closed) download(result, node);
-        }
+        const result = await rendering;
         if (closed) return;
+        if (kind === "download") download(result, node);
         replay(frame, "data-flash");
         setState(kind, "done");
-        announce(kind === "copy" ? "已复制到剪贴板" : "已开始下载");
+        const message = kind === "copy" ? "已复制到剪贴板" : "已开始下载";
+        if (result.skippedIcons) {
+          notice(`${message}，已略过 ${result.skippedIcons} 个来源图标。`, { timeout: 6000 });
+        } else {
+          announce(message);
+        }
       } catch (error) {
         if (closed || error.name === "AbortError") return;
         setState(kind, "idle");
         replay(bar, "data-shake");
         const message = error.message || "导出失败，请重试。";
-        if (error.fallback === "png") {
+        if (error.fallback === "live") {
+          notice(message, {
+            kind: "error", action: "改用可编辑文字",
+            run: () => { settings.outlined = false; sync(); save(); run(kind); }
+          });
+        } else if (error.fallback === "png") {
           notice(message.replace(/[，,]?\s*请使用 PNG。?$/, "。"), {
             kind: "error", action: "改用 PNG",
             run: () => { setFormat("png"); run(kind); }

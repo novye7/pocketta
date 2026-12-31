@@ -94,6 +94,15 @@
     const rotated = document.createElement("div");
     rotated.style.cssText = "position:absolute;left:100px;top:100px;width:20px;height:20px;background:rgb(0,0,200);transform:rotate(10deg);";
     fixture.append(rotated);
+    const shape = await render(fixture, { format: "svg" });
+    assert((await shape.blob.text()).includes('transform="matrix(') && (await pixels(shape)).at(111,111)[2] === 200,
+      "A rotated leaf is painted in its own coordinates");
+    rotated.textContent = "A";
+    rotated.style.transform = "translate(20px, 4px)";
+    const translated = await pixels(await render(fixture, { format: "svg", surface: "transparent" }));
+    assert(translated.at(138, 107)[2] === 200 && translated.at(113, 107)[3] === 0,
+      "Translations are already present in the measured position and are applied only once");
+    rotated.style.transform = "rotate(10deg)";
     try { await render(fixture, { format: "svg" }); throw new Error("Expected SVG rejection"); }
     catch (error) { assert(error.fallback === "png" && error.message.includes("PNG"), "SVG-only limits point to PNG as the fallback"); }
     assert((await render(fixture, { scale: 1 })).format === "png", "The same component still exports as PNG");
@@ -182,6 +191,31 @@
     assert(editable.querySelector("linearGradient") && !editable.querySelector("image,foreignObject,parsererror"), "Chart preserves native paint and paths");
     const outlinedCard = await parse(card.firstChild, "outline");
     assert(!outlinedCard.querySelector("text,tspan,image,foreignObject,parsererror"), "Outline mode covers card and chart labels");
+    const labels = document.createElement("section");
+    labels.style.cssText = "width:240px;font:16px/24px sans-serif;-webkit-font-smoothing:antialiased;";
+    labels.innerHTML = '<div>Alpha 中文 beta</div><div style="letter-spacing:2px">ABC</div>' +
+      '<div style="white-space:pre">AB\nCD</div><div dir="rtl">שלום</div>' +
+      '<div style="text-transform:uppercase">case</div><div style="word-spacing:3px">X Y</div>' +
+      '<div style="width:40px;word-break:break-all">abcdefghij</div>';
+    card.append(labels);
+    const labelSvg = await parse(labels, "live");
+    const texts = [...labelSvg.querySelectorAll("text")];
+    const positions = value => texts.find(node => node.textContent === value)?.getAttribute("x").split(" ").length;
+    assert(positions("Alpha 中文 beta") === 1 &&
+      (!CSS.supports("-webkit-font-smoothing", "antialiased") || texts[0].style.webkitFontSmoothing === "antialiased"),
+      "Simple editable labels keep the source smoothing and one starting position");
+    assert(positions("ABC") === 3 && positions("X Y") === 3 && positions("CASE") === 4 && positions("שלום") === 4,
+      "Letter and word spacing, case transformations and RTL retain per-character positions");
+    assert(positions("AB") === 2 && positions("CD") === 2 && !positions("abcdefghij") &&
+      texts.slice(7).map(node => node.textContent).join("") === "abcdefghij", "Explicit and automatic line breaks preserve their text");
+    const traced = await parse(labels.firstChild, "outline");
+    assert(!traced.querySelector("text") && traced.querySelectorAll("use").length === 11,
+      "Outline mode measures every non-space grapheme even on simple lines");
+    labels.style.whiteSpace = "nowrap";
+    labels.textContent = "X".repeat(120001);
+    try { await parse(labels, "live"); throw new Error("Expected character limit"); }
+    catch (error) { assert(error.fallback === "png" && error.message.includes("文字过多"), "Single-line capture respects the SVG character cap"); }
+    labels.remove();
     const wrapper = document.createElement("div");
     wrapper.dataset.dComponent = "box";
     wrapper.style.width = "100px";
@@ -197,12 +231,70 @@
     const standalone = await parse(image, "live");
     assert(standalone.documentElement.getAttribute("viewBox") === "10 20 80 40" && !standalone.querySelector("rect,image") && standalone.querySelector("text"), "Standalone source preserves viewBox, transparency and live type");
     assert(!(await parse(image, "outline")).querySelector("text,image"), "Standalone SVG text also outlines");
+    image.style.cssText += "width:99.25px;height:49.625px;";
+    const nested = (await parse(wrapper, "live")).querySelector("svg svg");
+    assert(nested.getAttribute("width") === "99.25" && nested.getAttribute("height") === "49.625",
+      "Embedded vectors retain their fractional viewport");
     const bitmap = document.createElement("canvas");
     image.src = bitmap.toDataURL();
     await image.decode();
     try { await parse(wrapper, "live"); throw new Error("Expected bitmap rejection"); }
     catch (error) { assert(error.fallback === "png" && error.message.includes("位图"), "Photos explicitly reject pure SVG and offer PNG"); }
     assert((await render(wrapper)).format === "png", "PNG remains available for bitmap cards");
+
+    const citation = document.createElement("div");
+    citation.style.cssText = "display:flex;width:80px;height:16px;";
+    citation.innerHTML = '<span data-d-component="favicon"><img alt="" width="12" height="12" style="display:block"></span>' +
+      '<span style="width:24px;height:12px;background:blue"></span>';
+    card.append(citation);
+    const iconImage = citation.querySelector("img");
+    const bitmapContext = bitmap.getContext("2d");
+    bitmapContext.fillStyle = "red";
+    bitmapContext.fillRect(0, 0, bitmap.width, bitmap.height);
+    iconImage.src = bitmap.toDataURL();
+    await iconImage.decode();
+    const citationRender = format => render(citation, { format, surface: "transparent", scale: 1 });
+    const withIcon = await citationRender("png");
+    assert(withIcon.skippedIcons === 0 && (await pixels(withIcon)).at(5,5).join() === "255,0,0,255",
+      "PNG keeps a readable bitmap favicon");
+    const vectorOnly = await citationRender("svg");
+    assert(vectorOnly.skippedIcons === 1 && !(await vectorOnly.blob.text()).includes("data:image"),
+      "Pure SVG explicitly reports an omitted bitmap favicon");
+    const svgIcon = '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"><circle cx="6" cy="6" r="6"/></svg>';
+    iconImage.src = "data:image/svg+xml," + encodeURIComponent(svgIcon);
+    await iconImage.decode();
+    const withVector = await citationRender("svg");
+    assert(!withVector.skippedIcons && (await withVector.blob.text()).includes("<circle"), "Readable vector favicons remain vector");
+    // A loaded image that cannot be fetched again, without any real network access.
+    const revoked = URL.createObjectURL(new Blob([svgIcon], { type: "image/svg+xml" }));
+    iconImage.src = revoked;
+    await iconImage.decode();
+    URL.revokeObjectURL(revoked);
+    for (const format of ["png", "svg"]) {
+      const result = await citationRender(format);
+      const data = await pixels(result);
+      assert(result.skippedIcons === 1 && data.at(5,5)[3] === 0 && data.at(13,5).join() === "0,0,255,255" && iconImage.src === revoked,
+        format + " leaves the missing source icon's slot intact without changing the page");
+    }
+    const originalFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = async () => { throw new DOMException("Cancelled", "AbortError"); };
+      try { await citationRender("svg"); throw new Error("Expected cancellation"); }
+      catch (error) { assert(error.name === "AbortError", "An aborted icon fetch never becomes a successful export"); }
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+    iconImage.alt = "Important";
+    assert(!components.isSourceIcon(iconImage), "An accessible name makes a small image required");
+    iconImage.alt = "";
+    iconImage.width = 40;
+    assert(!components.isSourceIcon(iconImage), "A large image in the same container is required");
+    iconImage.width = 12;
+    iconImage.parentElement.removeAttribute("data-d-component");
+    for (const format of ["png", "svg"]) {
+      try { await citationRender(format); throw new Error("Missing image should fail"); }
+      catch (error) { assert(error.message.includes("图片"), format + " never hides an unavailable content image"); }
+    }
     return checks;
   } finally {
     host.remove();

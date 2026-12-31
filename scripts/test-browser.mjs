@@ -34,8 +34,9 @@ function fixtures(tests) {
       mkdirSync(artifacts, { recursive: true });
       console.log(`fidelity artifacts: ${artifacts}`);
       const failures = [];
+      const height = evaluate("globalThis.__uiExportFidelity.height").trim();
       for (const scale of [1, 2]) {
-        call(["set", "viewport", "1280", "1000", String(scale)]);
+        call(["set", "viewport", "1280", height, String(scale)]);
         evaluate("globalThis.__uiExportFidelity.setup()");
         const screenshot = join(artifacts, `dom-${scale}x.png`);
         call(["screenshot", screenshot]);

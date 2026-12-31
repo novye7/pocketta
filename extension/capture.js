@@ -13,8 +13,9 @@
     "border-top-style", "border-right-style", "border-bottom-style", "border-left-style",
     "border-top-color", "border-right-color", "border-bottom-color", "border-left-color",
     "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius",
-    "font-family", "font-size", "font-weight", "font-style", "font-stretch", "font-feature-settings", "font-variation-settings",
+    "-webkit-font-smoothing", "font-family", "font-size", "font-weight", "font-style", "font-stretch", "font-feature-settings", "font-variation-settings",
     "line-height", "letter-spacing", "word-spacing", "text-align", "text-indent", "text-transform", "text-decoration-color", "text-decoration-line",
+    "text-decoration-style", "text-decoration-thickness", "text-underline-offset",
     "white-space", "word-break", "overflow-wrap", "direction", "writing-mode", "tab-size",
     "transform", "filter", "backdrop-filter", "mix-blend-mode", "object-fit", "object-position", "z-index", "color-scheme",
     "accent-color", "caret-color", "list-style-type", "list-style-position"
@@ -76,7 +77,7 @@
    * page is never mutated. Without `scene` the clone is fully styled for the PNG
    * renderer. With `scene: true` the SVG renderer reads the live scene and embedded assets.
    */
-  async function build(source, { signal, scene: wantScene = true } = {}) {
+  async function build(source, { signal, scene: wantScene = true, compactText = false } = {}) {
     assertActive(signal);
     const Color = globalThis.__chatgptUIExportColor;
     if (!Color) throw new Error("请重新加载扩展后重试。");
@@ -99,18 +100,19 @@
 
     const pace = pacer(signal);
     const styleAt = (index, pseudo = null) => getComputedStyle(originals[index], pseudo);
-    const { inlineAsset } = await embedAssets({ originals, copies, signal, pace });
+    const { inlineAsset, skipped } = await embedAssets({ originals, copies, signal, pace, vector: wantScene });
     assertActive(signal);
     // Only the SVG renderer reads the scene, so its limits must not stop a PNG.
-    const scene = wantScene ? await buildScene({ source, clone, pace, origin: rect, width, height }) : null;
+    const scene = wantScene ? await buildScene({ source, clone, pace, origin: rect, width, height, compactText, skipped }) : null;
     assertActive(signal);
     const rules = wantScene ? "" : await exportStyles({ copies, styleAt, inlineAsset, rootChrome, width: rect.width, height: rect.height, pace });
-    return { scene, clone, rules, width, height, ambient: Color.ambientBackground(source) };
+    return { scene, clone, rules, width, height, ambient: Color.ambientBackground(source), skippedIcons: skipped.size };
   }
 
   // ---- assets -------------------------------------------------------------
 
-  async function embedAssets({ originals, copies, signal, pace }) {
+  async function embedAssets({ originals, copies, signal, pace, vector }) {
+    const skipped = new Set();
     const assetCache = new Map();
     const spriteCache = new Map();
     const allowedProtocols = new Set(["https:", "http:", "blob:"]);
@@ -198,11 +200,25 @@
       const copy = copies[index];
       for (const attribute of [...copy.attributes]) if (/^on/i.test(attribute.name)) copy.removeAttribute(attribute.name);
       if (original instanceof HTMLImageElement) {
-        if (!original.complete || !original.naturalWidth) throw new Error("图片尚未加载完成，请稍后重试。");
-        copy.src = await inlineAsset(original.currentSrc || original.src);
+        const optional = index > 0 && globalThis.__chatgptUIExportComponents?.isSourceIcon(original);
+        let data;
+        try {
+          if (!original.complete || !original.naturalWidth) throw new Error("图片尚未加载完成，请稍后重试。");
+          data = await inlineAsset(original.currentSrc || original.src);
+        } catch (error) {
+          if (!optional || error.name === "AbortError") throw error;
+        }
         copy.removeAttribute("srcset");
         copy.removeAttribute("sizes");
         copy.removeAttribute("loading");
+        if (optional && (!data || (vector && !globalThis.__pockettaVectorSource.isSVGImage(data)))) {
+          // Keep the clone's layout and child indices intact. A readable bitmap
+          // still belongs in PNG, but must not turn a vector export into one.
+          skipped.add(copy);
+          copy.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'/%3E";
+        } else {
+          copy.src = data;
+        }
       }
       if (original instanceof HTMLInputElement) {
         copy.setAttribute("value", original.value);
@@ -233,40 +249,110 @@
       }
       if (node.localName === "form") node.setAttribute("inert", "");
     }
-    return { inlineAsset };
+    return { inlineAsset, skipped };
   }
 
   // ---- scene --------------------------------------------------------------
 
-  async function buildScene({ source, clone, pace, width, height, origin }) {
+  // Keep the grapheme path for mixed direction, combining/formatting marks
+  // and supplementary characters. A wrap is checked by the Range below.
+  const COMPLEX_TEXT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]|\p{Mark}|\p{Cf}|[^\u0000-\uffff]/u;
+  function simpleLine(text, style) {
+    return style.direction === "ltr" && style["writing-mode"] === "horizontal-tb" &&
+      style["text-transform"] === "none" && style["letter-spacing"] === "normal" &&
+      ["normal", "0px"].includes(style["word-spacing"]) && style["text-align"] !== "justify" &&
+      !/^\s|\s$|[^\S ]| {2}/u.test(text) && !COMPLEX_TEXT.test(text);
+  }
+
+  function applyTransform(record, style) {
+    // Bounding boxes and text ranges already include every translation.
+    // Rotated/scaled descendants would need measurements in local space.
+    const unsupported = () => { throw new Error("SVG 暂不支持这个 CSS 变换，请使用 PNG。"); };
+    if ((style.rotate && style.rotate !== "none") || (style.scale && style.scale !== "none")) unsupported();
+    if (style.transform === "none") return;
+    const matrix = new DOMMatrixReadOnly(style.transform);
+    if (!matrix.is2D) unsupported();
+    const { a, b, c, d } = matrix;
+    if (a === 1 && b === 0 && c === 0 && d === 1) return;
+    const node = record.node;
+    if (node.childElementCount || node.textContent.trim() || node.matches("img,input,select,textarea")) unsupported();
+
+    // A painted leaf (including its ::before / ::after) has a single local
+    // border box. Its transformed centre equals the centre of its bounding
+    // rectangle, regardless of the transform origin and translation.
+    const size = (dimension, edges) => {
+      const length = Number.parseFloat(style[dimension]);
+      if (style.boxSizing === "border-box") return length;
+      return edges.reduce((total, edge) => total + Number.parseFloat(style["padding-" + edge]) +
+        Number.parseFloat(style["border-" + edge + "-width"]), length);
+    };
+    const width = size("width", ["left", "right"]);
+    const height = size("height", ["top", "bottom"]);
+    const box = record.rect;
+    if (!(width > 0 && height > 0) ||
+        Math.abs(Math.abs(a * width) + Math.abs(c * height) - box.width) > 0.1 ||
+        Math.abs(Math.abs(b * width) + Math.abs(d * height) - box.height) > 0.1) unsupported();
+    const x = box.x + (box.width - a * width - c * height) / 2;
+    const y = box.y + (box.height - b * width - d * height) / 2;
+    record.matrix = [a, b, c, d, x, y];
+    record.rect = { x: 0, y: 0, width, height };
+  }
+
+  async function buildScene({ source, clone, pace, width, height, origin, compactText, skipped }) {
     const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
     let characters = 0;
-    const relRect = node => {
+    const relRect = (node, style) => {
       const box = node.getBoundingClientRect();
-      return { x: box.left - origin.left, y: box.top - origin.top, width: box.width, height: box.height };
+      const x = box.left - origin.left, y = box.top - origin.top;
+      // Align both edges together so adjacent surfaces share a boundary.
+      // Keep subpixel rules, table grids and imported SVG viewports precise.
+      if (node instanceof HTMLElement && !(node instanceof HTMLImageElement) &&
+          !style.display.includes("table") && style.transform === "none" && box.width >= 1 && box.height >= 1) {
+        const left = Math.round(x), top = Math.round(y);
+        return {
+          x: left, y: top,
+          width: Math.round(x + box.width) - left, height: Math.round(y + box.height) - top
+        };
+      }
+      return { x, y, width: box.width, height: box.height };
     };
 
-    function sceneText(measured, copy, style, container) {
-      const runs = [];
+    function count(length) {
+      characters += length;
+      if (characters > MAX_CHARACTERS) throw new Error("SVG 文字过多，请缩小范围或使用 PNG。");
+    }
+
+    const textRun = (text, box) => ({
+      text, x: box.left - origin.left, baseline: box.bottom - origin.top, width: box.width, height: box.height
+    });
+
+    function textRuns(measured, style) {
       const range = document.createRange();
-      for (const part of segmenter.segment(measured.data)) {
-        if (++characters > MAX_CHARACTERS) throw new Error("SVG 文字过多，请缩小范围或使用 PNG。");
+      const text = measured.data;
+      if (compactText && simpleLine(text, style)) {
+        range.selectNodeContents(measured);
+        const rects = range.getClientRects();
+        if (rects.length === 1 && rects[0].width && rects[0].height) {
+          count(text.length);
+          return [textRun(text, rects[0])];
+        }
+      }
+      const runs = [];
+      for (const part of segmenter.segment(text)) {
+        count(1);
         range.setStart(measured, part.index);
         range.setEnd(measured, part.index + part.segment.length);
         const box = range.getBoundingClientRect();
         // Collapsed white space and line breaks have no box; visible spaces do,
         // and are kept so the exported text stays readable and searchable.
         if (!box.width || !box.height) continue;
-        runs.push({
-          text: part.segment.trim() ? part.segment : " ", x: box.left - origin.left, baseline: box.bottom - origin.top,
-          width: box.width, height: box.height
-        });
+        runs.push(textRun(part.segment.trim() ? part.segment : " ", box));
       }
-      if (!runs.some(run => run.text.trim())) return;
-      container.push({ kind: "text", text: measured.data, node: measured, copy, style, runs });
+      return runs;
     }
 
-    function scenePseudo(which, measured, copy, container) {
+    function scenePseudo(which, record) {
+      const { node: measured, copy, rect } = record;
       const style = getComputedStyle(measured, which);
       if (["none", "normal"].includes(style.content)) return;
       if (!['""', "''"].includes(style.content)) throw new Error("SVG 暂不支持伪元素文字，请使用 PNG。");
@@ -276,11 +362,11 @@
       const top = style.top === "auto" ? 0 : number(style.top);
       const boxWidth = style.width === "auto" ? measured.clientWidth - left - number(style.right) : number(style.width);
       const boxHeight = style.height === "auto" ? measured.clientHeight - top - number(style.bottom) : number(style.height);
-      container.push({
+      record.children.push({
         kind: "pseudo", which, node: measured, copy,
         rect: {
-          x: measured.getBoundingClientRect().left - origin.left + measured.clientLeft + left,
-          y: measured.getBoundingClientRect().top - origin.top + measured.clientTop + top,
+          x: rect.x + measured.clientLeft + left,
+          y: rect.y + measured.clientTop + top,
           width: boxWidth, height: boxHeight
         },
         style: styleRecord(style), children: []
@@ -296,23 +382,32 @@
         const childCopy = copyChildren[index] || child;
         if (child.nodeType === Node.TEXT_NODE) {
           // Text takes the style of the element that holds it, which was read on the way down.
-          if (child.data.trim()) sceneText(child, childCopy, container.style, container.children);
+          if (!child.data.trim()) continue;
+          const runs = textRuns(child, container.style);
+          if (runs.some(run => run.text.trim())) {
+            container.children.push({ kind: "text", text: child.data, style: container.style, runs });
+          }
           continue;
         }
-        if (child.nodeType !== Node.ELEMENT_NODE) continue;
+        if (child.nodeType !== Node.ELEMENT_NODE || skipped.has(childCopy)) continue;
         const style = getComputedStyle(child);
         if (SKIP_TAGS.has(child.localName) || style.display === "none" || style.visibility !== "visible" || Number(style.opacity) === 0) continue;
         const record = {
           kind: "element", tag: child.localName, node: child, copy: childCopy,
-          rect: relRect(child), style: styleRecord(style), children: []
+          rect: relRect(child, style), style: styleRecord(style), children: []
         };
         container.children.push(record);
         if (child instanceof SVGSVGElement) {
           record.kind = "icon";
           continue;
         }
-        const box = child.getBoundingClientRect();
-        if (!box.width || !box.height) {
+        applyTransform(record, style);
+        if (style.display === "list-item" && style.listStylePosition === "outside" &&
+            ["disc", "circle", "square"].includes(style.listStyleType)) {
+          const marker = getComputedStyle(child, "::marker");
+          if (marker.content === "normal") record.marker = { size: Number.parseFloat(marker.fontSize), color: marker.color };
+        }
+        if (!record.rect.width || !record.rect.height) {
           await walk(child, childCopy, record);
           continue;
         }
@@ -328,24 +423,26 @@
         } else {
           record.clip = [record.style["overflow-x"], record.style["overflow-y"]]
             .some(value => ["hidden", "clip", "scroll", "auto"].includes(value));
-          scenePseudo("::before", child, childCopy, record.children);
+          scenePseudo("::before", record);
           await walk(child, childCopy, record);
-          scenePseudo("::after", child, childCopy, record.children);
+          scenePseudo("::after", record);
         }
       }
     }
 
     // The live component is measured; the detached clone only supplies embedded assets.
-    const rootStyle = styleRecord(getComputedStyle(source));
+    const computed = getComputedStyle(source);
+    const rootStyle = styleRecord(computed);
     const root = {
       kind: "element", tag: source.localName, node: source, copy: clone, clip: false,
       rect: { x: 0, y: 0, width: origin.width, height: origin.height }, style: rootStyle, children: []
     };
+    applyTransform(root, computed);
     if (source instanceof HTMLImageElement) root.media = "image";
     root.clip = [rootStyle["overflow-x"], rootStyle["overflow-y"]].some(value => ["hidden", "clip", "scroll", "auto"].includes(value));
-    scenePseudo("::before", source, clone, root.children);
+    scenePseudo("::before", root);
     await walk(source, clone, root);
-    scenePseudo("::after", source, clone, root.children);
+    scenePseudo("::after", root);
     return { root, width, height };
   }
 

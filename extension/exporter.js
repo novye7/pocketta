@@ -13,8 +13,9 @@
    *   text     "live" | "outline"        SVG only: keep text, or convert it to paths
    *   signal   AbortSignal
    *
+   * The result includes a count of omitted decorative source icons.
    * An error carries `fallback: "png"` when the component is beyond the SVG
-   * renderer but a PNG would still work.
+   * renderer but a PNG would still work, or `fallback: "live"` for outline-only limits.
    */
   async function render(source, { format = "png", scale = 2, surface = "page", text = "live", signal } = {}) {
     if (signal?.aborted) throw new DOMException("导出已取消", "AbortError");
@@ -25,22 +26,25 @@
     if (!["live", "outline"].includes(text)) throw new Error("不支持的文字选项。");
     try {
       // Only the SVG renderer needs the measured scene.
-      const capture = await globalThis.__chatgptUIExportCapture.build(source, { signal, scene: format === "svg" });
+      const capture = await globalThis.__chatgptUIExportCapture.build(source, {
+        signal, scene: format === "svg", compactText: text === "live"
+      });
       if (format === "svg") {
         const result = globalThis.__chatgptUIExportSVG.render({
           scene: capture.scene, ambient: capture.ambient, surface, outline: text === "outline", signal
         });
         return {
           blob: new Blob([result.svg], { type: "image/svg+xml;charset=utf-8" }),
-          width: result.width, height: result.height, format
+          width: result.width, height: result.height, format, skippedIcons: capture.skippedIcons
         };
       }
-      return await globalThis.__chatgptUIExportRaster.render({
+      const result = await globalThis.__chatgptUIExportRaster.render({
         clone: capture.clone, rules: capture.rules,
         ambient: capture.ambient, surface, scale, width: capture.width, height: capture.height, signal
       });
+      return { ...result, skippedIcons: capture.skippedIcons };
     } catch (error) {
-      if (format === "svg" && error?.name !== "AbortError" && /PNG/.test(error?.message || "")) error.fallback = "png";
+      if (format === "svg" && !error?.fallback && error?.name !== "AbortError" && /PNG/.test(error?.message || "")) error.fallback = "png";
       throw error;
     }
   }
