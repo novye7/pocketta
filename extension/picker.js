@@ -32,6 +32,7 @@
   // picker, never exception text from the browser, a page or a stale script.
   function exportHint(error) {
     const reason = typeof error?.message === "string" ? error.message : "";
+    if (error?.code === "changed") return "内容已变化，请确认后重试。";
     if (error?.fallback === "live") {
       return /彩色/.test(reason) ? "彩色表情或文字无法保留原样。" : "部分文字无法保留原样。";
     }
@@ -274,7 +275,8 @@
     let selected = null;      // the component that will be exported
     let manual = false;
     let manualLevels = [];
-    let selectedKey = null;   // where it sits in its response, to find it again after a re-render
+    let selectedKey = null;   // reply and component identity, scoped to this session
+    let lostSelection = false;
     let bookmark = null;         // scroll position that can remount the selected turn
     let returnDeadline = 0;      // while waiting for that turn to reappear
     let hovered = null;       // what a click would select
@@ -337,15 +339,28 @@
       return null;
     };
     const keyText = node => {
-      const key = Components.keyOf(node);
+      const key = Components.positionOf(node);
       return key ? `${key.selector}/${key.path.join(".")}` : node;
     };
 
-    // The selection, found again if ChatGPT re-rendered it.
+    function loseSelection() {
+      work?.abort();
+      selected = selectedKey = bookmark = null;
+      lostSelection = true;
+      returnDeadline = 0;
+      clearNotice();
+      return null;
+    }
+
+    // An unmounted reply can be scrolled back into view. A mounted reply
+    // without an unambiguous match requires a new user selection.
     function current() {
       if (selected?.isConnected) return selected;
-      const again = selectedKey && Components.resolve(selectedKey);
-      if (!again || !Components.isVisible(again)) return null;
+      if (!selectedKey) return null;
+      if (!selectedKey.selector) return loseSelection();
+      if (!document.querySelector(selectedKey.selector)) return null;
+      const again = Components.resolve(selectedKey);
+      if (!again || !Components.isVisible(again)) return loseSelection();
       selected = again;
       frame.style.borderRadius = radiusOf(again);
       return again;
@@ -604,6 +619,7 @@
       $("manual").textContent = $("idle-manual").textContent = manual ? "返回自动选取" : "手动选取";
       $("manual").dataset.tip = manual ? "重新查找组件" : "自己指定要导出的范围";
       manualLevels = [];
+      lostSelection = false;
       selected = selectedKey = bookmark = hovered = null;
       returnDeadline = 0;
       pointerDirty = true;
@@ -646,11 +662,14 @@
     function select(node, { show = true } = {}) {
       if (!node || closed) return;
       if (node !== selected) {
+        work?.abort();
+        for (const kind of ["copy", "download"]) setState(kind, "idle");
         glide = { start: 0 };
         side = "above";
       }
       selected = node;
-      selectedKey = manual ? null : Components.keyOf(node);
+      lostSelection = false;
+      selectedKey = manual ? null : Components.remember(node);
       returnDeadline = 0;
       const scroller = scrollerOf(node) || document.scrollingElement;
       const viewTop = scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top;
@@ -870,11 +889,11 @@
       return `${reserved ? "_" : ""}${base}.${extension}`;
     }
 
-    function download(result, node) {
+    function download(result, name) {
       const url = URL.createObjectURL(result.blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = fileName(node, result.format);
+      link.download = name;
       link.style.display = "none";
       document.documentElement.append(link);
       link.click();
@@ -901,19 +920,28 @@
     async function run(kind) {
       const node = current();
       if (!node || busy || closed || seeking) return;
+      if (!Components.isVisible(node) || (!manual && !Components.stillSelected(node, selectedKey))) return loseSelection();
       const controller = work = new AbortController();
+      const { signal } = controller;
+      const { format, scale, transparent, outlined } = settings;
       setBusy(true);
       setState(kind, "busy");
       clearNotice();
       try {
+        const name = kind === "download" ? fileName(node, format) : "";
         const rendering = globalThis.__chatgptUIExportRenderer.render(node, {
-          format: settings.format, scale: settings.scale, surface: settings.transparent ? "transparent" : "page",
-          text: settings.outlined ? "outline" : "live", signal: controller.signal
+          format, scale, surface: transparent ? "transparent" : "page",
+          text: outlined ? "outline" : "live", signal
+        }).then(result => {
+          // Check before resolving ClipboardItem as well as before downloading.
+          signal.throwIfAborted();
+          if (!node.isConnected || selected !== node) throw Object.assign(new Error(), { code: "changed" });
+          return result;
         });
-        if (kind === "copy") await copy(rendering, settings.format);
+        if (kind === "copy") await copy(rendering, format);
         const result = await rendering;
-        if (closed) return;
-        if (kind === "download") download(result, node);
+        if (closed || signal.aborted || selected !== node) return;
+        if (kind === "download") download(result, name);
         replay(frame, "data-flash");
         setState(kind, "done");
         const message = kind === "copy" ? "已复制到剪贴板" : "已开始下载";
@@ -923,7 +951,7 @@
           announce(message);
         }
       } catch (error) {
-        if (closed || error?.name === "AbortError") return;
+        if (closed || signal.aborted || error?.name === "AbortError") return;
         setState(kind, "idle");
         replay(bar, "data-shake");
         const message = exportHint(error);
@@ -941,6 +969,7 @@
           notice(message, { kind: "error" });
         }
       } finally {
+        work = null;
         if (!closed) setBusy(false);
       }
     }
@@ -1010,8 +1039,9 @@
       }
       if (seeking) setIdle("正在查找组件…");
       else if (returnDeadline) setIdle("正在返回组件…");
+      else if (lostSelection) setIdle("内容已变化，请重新选择");
       else if (!box && manual) setIdle(selected ? "请重新点选内容" : "点击要导出的内容");
-      else if (!box) setIdle(selectedKey ? "选中的组件不在这一屏" : "这附近没有可导出的组件", Boolean(selectedKey));
+      else if (!box) setIdle(selectedKey ? "选中的组件不在这一屏" : "这附近没有可导出的组件", Boolean(selectedKey?.selector));
 
       if (pointerDirty) {
         pointerDirty = false;
@@ -1267,6 +1297,7 @@
     function start(target) {
       const node = target?.isConnected && Components.isComponent(target) && Components.isVisible(target) ? target : null;
       if (node) return select(node, { show: false });
+      if (target) return loseSelection();
       const near = nearest();
       if (near) select(near);
       else announce("这附近没有可导出的组件");

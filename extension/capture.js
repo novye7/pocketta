@@ -72,6 +72,37 @@
     return record;
   };
 
+  // Resource fetching and cooperative yields split capture across frames.
+  // Never combine an old clone with newer content or layout. MutationObserver
+  // alone misses scrolling, form properties and responsive image changes.
+  function watch(source, originals, rect) {
+    const live = node => {
+      if (node instanceof HTMLInputElement) return [node.value, node.checked, node.indeterminate];
+      if (node instanceof HTMLTextAreaElement) return node.value;
+      if (node instanceof HTMLOptionElement) return node.selected;
+      if (node instanceof HTMLImageElement) return node.currentSrc;
+      return null;
+    };
+    const state = () => JSON.stringify(originals.map(node => [node.scrollLeft, node.scrollTop, live(node)]));
+    const initial = state();
+    let changed = false;
+    const observer = new MutationObserver(() => { changed = true; });
+    observer.observe(source, { subtree: true, childList: true, attributes: true, characterData: true });
+    for (let parent = source.parentElement; parent; parent = parent.parentElement) {
+      observer.observe(parent, { attributeFilter: ["class", "style", "dir", "hidden", "data-theme"] });
+    }
+    return {
+      check() {
+        const now = source.getBoundingClientRect();
+        if (!source.isConnected || changed || observer.takeRecords().length ||
+            ["x", "y", "width", "height"].some(k => rect[k] !== now[k]) || state() !== initial) {
+          throw Object.assign(new Error("内容已变化，请确认后重试。"), { code: "changed" });
+        }
+      },
+      close: () => observer.disconnect()
+    };
+  }
+
   /**
    * Clones the component and embeds its assets. The live DOM is measured and the
    * page is never mutated. Without `scene` the clone is fully styled for the PNG
@@ -100,13 +131,20 @@
 
     const pace = pacer(signal);
     const styleAt = (index, pseudo = null) => getComputedStyle(originals[index], pseudo);
-    const { inlineAsset, skipped } = await embedAssets({ originals, copies, signal, pace, vector: wantScene });
-    assertActive(signal);
-    // Only the SVG renderer reads the scene, so its limits must not stop a PNG.
-    const scene = wantScene ? await buildScene({ source, clone, pace, origin: rect, width, height, compactText, skipped }) : null;
-    assertActive(signal);
-    const rules = wantScene ? "" : await exportStyles({ copies, styleAt, inlineAsset, rootChrome, width: rect.width, height: rect.height, pace });
-    return { scene, clone, rules, width, height, ambient: Color.ambientBackground(source), skippedIcons: skipped.size };
+    const guard = watch(source, originals, rect);
+    try {
+      const { inlineAsset, skipped } = await embedAssets({ originals, copies, signal, pace, vector: wantScene });
+      assertActive(signal);
+      guard.check();
+      // Only the SVG renderer reads the scene, so its limits must not stop a PNG.
+      const scene = wantScene ? await buildScene({ source, clone, pace, origin: rect, width, height, compactText, skipped }) : null;
+      const rules = wantScene ? "" : await exportStyles({ copies, styleAt, inlineAsset, rootChrome, width: rect.width, height: rect.height, pace });
+      assertActive(signal);
+      guard.check();
+      return { scene, clone, rules, width, height, ambient: Color.ambientBackground(source), skippedIcons: skipped.size };
+    } finally {
+      guard.close();
+    }
   }
 
   // ---- assets -------------------------------------------------------------

@@ -176,9 +176,9 @@
       .filter(node => isComponent(node) && !parent(node) && isVisible(node));
   }
 
-  // ChatGPT unmounts turns that scroll far away and may re-render a reply, so a
-  // selection is also remembered by where it sits in its response.
-  function keyOf(node) {
+  // Ordinals are useful for paging through virtualized replies, never for
+  // deciding which card to export after the site has rebuilt a response.
+  function positionOf(node) {
     const root = node.closest(ROOT);
     if (!root) return null;
     const path = [];
@@ -191,11 +191,55 @@
     return { selector: `${match}[${id}="${CSS.escape(value)}"]`, path, type: typeOf(node) };
   }
 
+  // Short-lived, in the isolated world only. No message contents are logged,
+  // added to the DOM or sent to storage. Include shape and media for charts
+  // whose titles and labels can be identical while the plotted data differs.
+  function identity(node) {
+    const fields = [];
+    for (const part of [node, ...node.querySelectorAll("*")]) {
+      fields.push(part.localName, part.getAttribute("data-d-component"), part.childNodes.length);
+      for (const child of part.childNodes) if (child.nodeType === Node.TEXT_NODE) fields.push(child.data);
+      if (part instanceof SVGElement) fields.push([...part.attributes].map(attr => [attr.name, attr.value]));
+      if (part instanceof HTMLImageElement) fields.push(part.getAttribute("src"), part.getAttribute("srcset"), part.alt);
+    }
+    return JSON.stringify(fields);
+  }
+
+  function match(root, key) {
+    let found = null;
+    for (const candidate of root.querySelectorAll(NODES)) {
+      if (candidate.id !== key.id || typeOf(candidate) !== key.type ||
+          candidate.closest(ROOT) !== root || !isComponent(candidate) || identity(candidate) !== key.content) continue;
+      if (found) return null;
+      found = candidate;
+    }
+    return found;
+  }
+
+  function remember(node) {
+    const position = positionOf(node);
+    const key = { ...position, type: typeOf(node), id: node.id, content: identity(node) };
+    if (!position) return { ...key, root: node.closest(ROOT) };
+    // Identical twins before the change are ambiguous even if only one remains.
+    key.unique = match(node.closest(ROOT), key) === node;
+    return key;
+  }
+
+  function keyOf(node) {
+    const key = remember(node);
+    return key.selector ? key : null;
+  }
+
   function resolve(key) {
-    if (!key?.selector) return null;
-    let node = document.querySelector(key.selector);
-    for (const index of key.path) node = node && children(node)[index];
-    return node && isComponent(node) && key.type === typeOf(node) ? node : null;
+    if (!key?.unique) return null;
+    const roots = document.querySelectorAll(key.selector);
+    return roots.length === 1 ? match(roots[0], key) : null;
+  }
+
+  function stillSelected(node, key) {
+    const root = node.closest(ROOT);
+    return !!root && isComponent(node) && (key.selector ? root.matches(key.selector) : root === key.root) &&
+      node.id === key.id && typeOf(node) === key.type && (!!key.id || identity(node) === key.content);
   }
 
   const label = node => NAMES[typeOf(node)] || "组件";
@@ -212,6 +256,7 @@
   }
 
   globalThis.__chatgptUIExportComponents = Object.freeze({
-    version: VERSION, replies, composer, column, isComponent, isSourceIcon, isVisible, ladder, manualLadder, top, outer, inner, all, keyOf, resolve, label, title
+    version: VERSION, replies, composer, column, isComponent, isSourceIcon, isVisible, ladder, manualLadder, top, outer, inner, all,
+    positionOf, remember, keyOf, resolve, stillSelected, label, title
   });
 })();
