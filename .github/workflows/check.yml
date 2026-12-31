@@ -3,15 +3,19 @@ name: Extension checks
 on:
   push:
   pull_request:
+  schedule:
+    - cron: '43 3 * * 1'
   workflow_dispatch:
     inputs:
       runner:
         description: GitHub-hosted browser test environment
         type: choice
-        default: macos-15-intel
+        default: all
         options:
-          - macos-15-intel
+          - all
+          - windows-2025
           - macos-15
+          - macos-15-intel
           - ubuntu-24.04
   workflow_call:
     inputs:
@@ -30,12 +34,24 @@ permissions:
 
 jobs:
   check:
-    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
+    name: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Reusable calls (daily monitor) and single-platform dispatches run
+        # one job. Pushes and PRs run three, the weekly matrix adds Intel.
+        runner: >-
+          ${{ fromJSON(
+            inputs.runner && inputs.runner != 'all' && format('["{0}"]', inputs.runner) ||
+            (inputs.runner == 'all' || github.event_name == 'schedule') && '["windows-2025","macos-15","ubuntu-24.04","macos-15-intel"]' ||
+            '["windows-2025","macos-15","ubuntu-24.04"]'
+          ) }}
+    runs-on: ${{ matrix.runner }}
     # An independent job verifies a first failure in the scheduled workflow.
     continue-on-error: ${{ inputs.retryable || false }}
     outputs:
       tests: ${{ steps.tests.outcome }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
         with:
